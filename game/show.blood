@@ -1,0 +1,141 @@
+/// What only the picture needs: when things happened, how the courier moves, and where the camera is. The rules never
+/// read it.
+namespace game
+
+/// Everything that moves is kept twice, so that a picture between two steps can lie between them.
+@derive(Copy, Eq, Show)
+struct Pose {
+    at: kit.Vec3
+    yaw: f32 = 0.0
+    /// Metres run, in turns of the legs.
+    stride: f32 = 0.0
+    /// 0 stands, 1 runs at full speed.
+    run: f32 = 0.0
+    /// 0 on the ground, 1 in the air, and how fast up (1) or down (-1).
+    air: f32 = 0.0
+    rise: f32 = 0.0
+    /// How deep the knees give after a landing.
+    give: f32 = 0.0
+    /// Leans into a turn.
+    bank: f32 = 0.0
+}
+fn between(a: f32, b: f32, k: f32) -> f32 { a + (b - a) * k }
+/// Softly from 0 to 1 while `x` goes from `a` to `b`.
+fn soft(a: f32, b: f32, x: f32) -> f32 { let t = ((x - a) / (b - a)).clamp(0.0, 1.0) ; t * t * (3.0 - 2.0 * t) }
+fn Pose.mix(a: Pose, b: Pose, k: f32) -> Pose {
+    Pose { at: a.at.mix(b.at, k), yaw: a.yaw + kit.turn_between(a.yaw, b.yaw) * k, stride: between(a.stride, b.stride, k), run: between(a.run, b.run, k), air: between(a.air, b.air, k),
+        rise: between(a.rise, b.rise, k), give: between(a.give, b.give, k), bank: between(a.bank, b.bank, k) }
+}
+
+/// So long ago that it doesn't show.
+const NEVER: u32 = 0
+@derive(Copy, Eq, Show)
+struct Stage {
+    /// Steps since the page was opened. It begins late, so that nothing seems to have just happened.
+    clock: u32 = 1000
+    began: u32 = 0
+    ended: u32 = 0
+    /// How far the beams had gone when the last round ended.
+    stopped: u32 = 0
+    landed: u32 = 0
+    /// When a beam last went by under the feet, where, and which one.
+    cleared: u32 = 0
+    which: u32 = 0
+    over: kit.Vec3 = kit.Vec3 {}
+    /// When the pad in each corner was lit.
+    lit: [u32; 4] = [0, 0, 0, 0]
+    was: Pose
+    now: Pose
+    /// 0 morning, 1 afternoon, 2 dusk, 3 night. After the win it goes back to dusk, which is dawn then.
+    day: f32 = 0.0
+    from: kit.Vec3
+    to: kit.Vec3
+    lens: f32 = 38.0
+    seen_before: kit.Camera
+    seen: kit.Camera
+    /// The same without the shake, for a player who wants less motion.
+    calm_before: kit.Camera
+    calm: kit.Camera
+}
+fn Stage.new(start: kit.Vec3) -> Stage {
+    let pose = Pose { at: start, yaw: 2.86 }
+    let (from, to) = title(0.0)
+    let eye = kit.camera(from, to, 38.0)
+    Stage { was: pose, now: pose, from, to, seen_before: eye, seen: eye, calm_before: eye, calm: eye }
+}
+fn Stage.since(s: Stage, when: u32) -> u32 { s.clock - when }
+/// Seconds since something happened, for a picture between two steps.
+fn Stage.age(s: Stage, when: u32, k: f32) -> f32 { ((s.clock - when).to_f32() - 1.0 + k).max(0.0) * kit.STEP }
+/// A new game goes on from the camera and the light of the last one.
+fn Stage.taken_over(mut s: Stage, old: Stage) {
+    s.clock = old.clock + 1
+    s.began = s.clock
+    s.day = old.day
+    s.from = old.from
+    s.to = old.to
+    s.lens = old.lens
+    s.seen_before = old.seen
+    s.calm_before = old.calm
+    s.calm = old.calm
+    s.seen = old.seen
+}
+fn Stage.camera(s: Stage, k: f32, calm: bool) -> kit.Camera {
+    if calm { s.calm_before.mix(s.calm, k.clamp(0.0, 1.0)) } else { s.seen_before.mix(s.seen, k.clamp(0.0, 1.0)) }
+}
+
+/// The title: low and near, with the colonnade and the sea behind the courier.
+fn title(t: f32) -> (kit.Vec3, kit.Vec3) {
+    (kit.vec3(-2.05 + 0.35 * (t * 0.23).sin(), 1.22 + 0.10 * (t * 0.31).sin(), 7.55), kit.vec3(-1.05, 1.42, 3.2))
+}
+
+/// One step of the camera and of the courier's body, after the rules.
+fn look(mut g: Play) {
+    let s = g.show
+    s.clock += 1
+    s.was = s.now
+    let (speed, vy) = (g.hero.steer.velocity.level(), g.hero.steer.velocity.y)
+    let grounded = g.hero.on_ground()
+    let moving = if g.state == .Playing { (speed.length() / 6.0).min(1.0) } else { 0.0 }
+    let gone = g.hero.at.minus(s.now.at).level().length()
+    s.now.at = g.hero.at
+    s.now.stride += if grounded { gone * 2.75 } else { gone * 0.7 }
+    s.now.run += (moving - s.now.run) * 0.24
+    let turn = if moving > 0.15 { kit.turn_between(s.now.yaw, kit.yaw_of(speed)) } else if g.state == .Won || g.rest > CHARGE { kit.turn_between(s.now.yaw, kit.yaw_of(s.from.minus(g.hero.at).level())) * 0.12 } else { 0.0 }
+    s.now.yaw = kit.turn_towards(s.now.yaw, s.now.yaw + turn, 0.26)
+    s.now.bank += ((turn * 0.5).clamp(-0.34, 0.34) * moving - s.now.bank) * 0.16
+    s.now.air += ((if grounded { 0.0f32 } else { 1.0 }) - s.now.air) * if grounded { 0.42 } else { 0.34 }
+    s.now.rise += ((vy / 7.9).clamp(-1.0, 1.0) - s.now.rise) * 0.4
+    let landed = s.clock - s.landed
+    s.now.give += ((if landed < 7 { 1.0f32 } else { 0.0 }) - s.now.give) * if landed < 7 { 0.36 } else { 0.17 }
+
+    // the light goes on while the court rests
+    let hour = if g.state == .Won { 2.03f32 } else if g.rest > 0 { between(g.round.to_f32(), g.round.to_f32() - 1.0, soft(10.0, REST.to_f32(), g.rest.to_f32())) } else { g.round.to_f32() }
+    s.day += (hour - s.day) * if g.state == .Won { 0.022 } else { 0.06 }
+
+    let t = s.clock.to_f32() * kit.STEP
+    let feet = g.hero.at.level()
+    let (from, to, lens, quick) = if !g.begun { let (a, b) = title(t) ; (a, b, 38.0f32, 1.0f32) } else if g.state == .Won {
+        // before the courier, who has the evening sun at one side and the new one behind
+        let a = -0.62 + 0.34 * ((s.clock - s.ended).to_f32() * 0.0052).sin()
+        let there = feet.plus(kit.vec3(5.3 * a.sin(), 1.15, 5.3 * a.cos()))
+        (there, feet.plus(kit.vec3(-1.55, 1.72, -0.9)), 50.0f32, 0.045f32)
+    } else if g.state == .Lost {
+        (feet.plus(kit.vec3(0.0, 4.3, 6.4)), feet.plus(kit.UP.times(0.5)), 42.0f32, 0.05f32)
+    } else {
+        // it goes along only a part of the way, so that the whole court stays in sight
+        // and leans a little towards the next pad
+        let next = pad(g.round, g.score)
+        let aim = kit.vec3(feet.x * 0.42 + next.x * 0.07, 0.45, feet.z * 0.34 + next.z * 0.19 - 0.72)
+        (aim.plus(kit.vec3(feet.x * 0.06, 6.75, 10.3)), aim, 44.0f32, if s.clock - s.began < 80 { 0.085f32 } else { 0.11 })
+    }
+    s.from = s.from.mix(from, quick)
+    s.to = s.to.mix(to, quick)
+    s.lens += (lens - s.lens) * quick
+    s.seen_before = s.seen
+    s.calm_before = s.calm
+    s.calm = kit.camera(s.from, s.to, s.lens)
+    let shake = if g.struck { (1.0 - (s.clock - s.ended).to_f32() / 22.0).max(0.0) * 0.16 } else { 0.0 }
+    let off = kit.vec3(shake * (t * 71.0).sin(), shake * (t * 93.0).cos(), 0.0)
+    s.seen = kit.camera(s.from.plus(off), s.to.plus(off.times(0.6)), s.lens)
+    g.show = s
+}

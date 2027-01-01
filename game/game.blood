@@ -1,0 +1,239 @@
+/// Sun Court. A courier lights four pads in order and jumps the beams that sweep the court. Four rounds: morning,
+/// afternoon, dusk and night. Nothing moves before the first key. Who is hit begins the same round again.
+///
+/// The rules are here; show.blood keeps what only the picture needs, picture.blood shows the court, runner.blood the
+/// courier, hud.blood the words. heard.blood says what is heard.
+namespace game
+
+const LEFT: u32 = 0
+const RIGHT: u32 = 1
+const AHEAD: u32 = 2
+const BACK: u32 = 3
+const JUMP: u32 = 4
+const RESTART: u32 = 5
+const BEGIN: u32 = 6
+/// Steps for one round: 12 seconds, a little more with two beams, and 16 with three.
+fn limit(round: u32) -> u32 { if round == 0 { 720 } else if round < 3 { 780 } else { 960 } }
+const PADS: u32 = 4
+const ROUNDS: u32 = 4
+/// Steps between two rounds: the courier stands and is glad, and in the last ones the beams charge without doing harm.
+const REST: u32 = 110
+const CHARGE: u32 = 48
+
+pub struct Play {
+    /// The seed varies the islands and the sparks. The beams are always the same, for practice.
+    seed: u64
+    detail: u32
+    /// False on the title, until somebody presses a key.
+    begun: bool = false
+    /// From 0.
+    round: u32 = 0
+    rest: u32 = 0
+    /// Steps of this round, and of all rounds that were played.
+    ticks: u32 = 0
+    total: u32 = 0
+    falls: u32 = 0
+    /// The shortest whole game since the page was opened. 0: none yet.
+    best: u32 = 0
+    score: u32 = 0
+    hero: kit.Walker
+    room: Vec<kit.Solid>
+    struck: bool = false
+    state: kit.State = .Menu
+    /// What was held in the last step, for the player of its own.
+    held: u32 = 0
+    show: Stage
+}
+
+/// The corners: near left, far left, far right, near right.
+fn corner(c: u32) -> kit.Vec3 {
+    kit.vec3(if c < 2 { -4.0 } else { 4.0 }, 0.0, if c == 1 || c == 2 { -4.0 } else { 4.0 })
+}
+/// Which corner is the pad number `k` of a round.
+fn order(round: u32, k: u32) -> u32 {
+    let all: [u32; 4] = if round == 0 { [0, 1, 2, 3] } else if round == 1 { [2, 0, 1, 3] } else if round == 2 { [1, 2, 0, 3] } else { [0, 2, 1, 3] }
+    all[std.num.min(k, PADS - 1).to_u64()]
+}
+fn pad(round: u32, k: u32) -> kit.Vec3 { corner(order(round, k)) }
+
+/// Back and forth between -6 and 6; one metre takes `slow` steps.
+fn sweep(ticks: u32, slow: u32) -> f32 {
+    6.0 - ((ticks % (slow * 24)).to_f32() - (slow * 12).to_f32()).abs() / slow.to_f32()
+}
+/// The first beam lies across the court and comes from the far side; the second, from the second round on, comes from the
+/// left, and a third in the last round begins in the
+/// middle. The dusk is the fastest.
+fn beams(round: u32, ticks: u32) -> Vec<kit.Solid> {
+    let first = kit.block(kit.vec3(0.0, 0.2, sweep(ticks, if round == 2 { 10 } else { 12 })), kit.vec3(13.0, 0.25, 0.28))
+    if round == 0 { return [first] }
+    let second = kit.block(kit.vec3(sweep(ticks, if round == 2 { 14 } else { 18 }), 0.2, 0.0), kit.vec3(0.28, 0.25, 13.0))
+    if round < 3 { return [first, second] }
+    // a quarter of the way ahead of the first: they meet twice on each round trip, and one jump clears both
+    [first, second, kit.block(kit.vec3(0.0, 0.2, sweep(ticks + 72, 12)), kit.vec3(13.0, 0.25, 0.28))]
+}
+
+fn begins(seed: u64, detail: u32, round: u32) -> Play {
+    let start = if round == 0 { kit.vec3(0.0, 0.0, 4.0) } else { corner(3) }
+    let room = kit.room(13.0, 13.0, 2.4, 0.3)
+    let hero = kit.walker(start)
+    hero.step(kit.Vec3 {}, false, false, room)
+    Play { seed, detail, round, hero, room, show: Stage.new(start) }
+}
+
+impl kit.Game for Play {
+    fn about() -> kit.About {
+        kit.about("Sun Court")
+            .model("terrace.glb").model("plinth.glb").model("sun.glb").model("sunfire.glb")
+            .model("pad.glb").model("padlight.glb").model("marker.glb")
+            .model("beam.glb").model("coil.glb").model("emitter.glb")
+            .model("column.glb").model("ruin.glb").model("arch.glb").model("brazier.glb")
+            .model("isle.glb").model("trunk.glb").model("frond.glb").model("stack.glb").model("reef.glb").model("seabed.glb").model("dhow.glb")
+            .model("head.glb").model("coat.glb").model("scarf.glb").model("tail1.glb").model("tail2.glb").model("tail3.glb")
+            .model("sleeve.glb").model("glove.glb").model("thigh.glb").model("boot.glb")
+            .loop_part("music", "music.mp3", 0.12, 54.545458)
+            .action("left", ["KeyA", "ArrowLeft"])
+            .action("right", ["KeyD", "ArrowRight"])
+            .action("ahead", ["KeyW", "ArrowUp"])
+            .action("back", ["KeyS", "ArrowDown"])
+            .action("jump", ["Space"])
+            .action("restart", ["KeyR"])
+            .action("begin", ["Enter"])
+    }
+
+    fn meshes(_level: u32) -> Vec<kit.Mesh> { [] }
+    fn start(seed: u64, level: u32) -> Self { begins(seed, level, 0) }
+
+    fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
+        // R is a new game at any time. Space and Enter go on after an end, once its words are there to read: after a loss
+        // with the same round, after the win with a new game.
+        let since = g.show.since(g.show.ended)
+        let on = i.pressed(JUMP) || i.pressed(BEGIN)
+        let retry = g.state == .Lost && since > 32 && on
+        if i.pressed(RESTART) || retry || (g.state == .Won && since > 75 && on) {
+            let next = begins(g.seed, g.detail, if retry { g.round } else { 0 })
+            next.begun = true
+            next.state = .Playing
+            next.held = i.now.held
+            next.best = g.best
+            next.show.taken_over(g.show)
+            if retry { next.total = g.total ; next.falls = g.falls } else { next.show.day = 0.0 }
+            g = next
+            look(mut g)
+            heard(g, mut s)
+            return
+        }
+        g.held = i.now.held
+        if !g.begun && i.now.held != 0 {
+            g.begun = true
+            g.state = .Playing
+            g.show.began = g.show.clock
+        }
+        if g.state == .Playing { play(mut g, i) }
+        look(mut g)
+        heard(g, mut s)
+    }
+
+    fn state(g: Self) -> kit.State { g.state }
+    fn numbers(g: Self, mut n: kit.Numbers) {
+        n.place("hero", g.hero.at)
+        n.count("round", g.round.to_i64() + 1)
+        n.count("score", g.score.to_i64())
+        n.count("remaining", (PADS - g.score).to_i64())
+        n.number("seconds", (limit(g.round) - g.ticks).to_f32() * kit.STEP)
+        let all = beams(g.round, g.ticks)
+        n.number("beam.z", all[0].middle.z)
+        n.number("beam.x", if all.len() > 1 { all[1].middle.x } else { 0.0 })
+        n.count("falls", g.falls.to_i64())
+        n.flag("resting", g.rest > 0)
+        n.flag("struck", g.struck)
+        n.flag("grounded", g.hero.on_ground())
+    }
+
+    /// Tries out what a few ways of holding the keys lead to, and takes the one that comes nearest to the pad alive.
+    fn auto(g: Self) -> Option<kit.Moves> {
+        if (g.state != .Playing && g.begun) || g.rest > 0 { return .Some(kit.Moves {}) }
+        let goal = pad(g.round, g.score)
+        let d = goal.minus(g.hero.at)
+        let to: u32 = 0
+        if d.x.abs() > 0.3 { to |= kit.holding([if d.x < 0.0 { LEFT } else { RIGHT }]) }
+        if d.z.abs() > 0.3 { to |= kit.holding([if d.z < 0.0 { AHEAD } else { BACK }]) }
+        let jump = kit.holding([JUMP])
+        let ways: Vec<u32> = [to, to | jump, 0, jump]
+        for one in [LEFT, RIGHT, AHEAD, BACK] { ways.push(kit.holding([one])) ; ways.push(kit.holding([one, JUMP])) }
+        let best = to
+        let least: f32 = 1.0e9
+        for held in ways {
+            let trial = g.clone()
+            trial.begun = true
+            trial.state = .Playing
+            let before = g.held
+            let cost: f32 = if held & jump != 0 { 0.4 } else { 0.0 }
+            for n in 0..46u32 {
+                play(mut trial, kit.Input { now: kit.Moves { held }, before })
+                before = held
+                if trial.score != g.score || trial.rest > 0 || trial.state == .Won { cost -= 60.0 - n.to_f32() ; break }
+                if trial.state == .Lost { cost += 1000.0 - n.to_f32() ; break }
+            }
+            cost += goal.minus(trial.hero.at).level().length()
+            if cost < least { least = cost ; best = held }
+        }
+        .Some(kit.Moves { held: best })
+    }
+
+    fn draw(g: Self, mut p: kit.Picture) {
+        p.camera = g.show.camera(p.between, p.calm)
+        p.time = (g.show.clock.to_f32() - 1.0 + p.between) * kit.STEP
+        court(mut p, g)
+        runner(mut p, g)
+        hud(mut p.words, g)
+    }
+}
+
+/// One step of a round, or of the rest before the next, in which nobody can walk ahead to the first pad.
+fn play(mut g: Play, i: kit.Input) {
+    let (airborne, before, free) = (!g.hero.on_ground(), g.hero.at, g.rest == 0)
+    let wish = if free { kit.wish(i.axis(LEFT, RIGHT), i.axis(BACK, AHEAD), 0.0) } else { kit.Vec3 {} }
+    g.hero.step(wish, free && i.pressed(JUMP), free && i.holds(JUMP), g.room)
+    if airborne && g.hero.on_ground() { g.show.landed = g.show.clock }
+    if g.rest > 0 {
+        g.rest -= 1
+        return
+    }
+    g.ticks += 1
+    g.total += 1
+    let (all, last) = (beams(g.round, g.ticks), beams(g.round, g.ticks - 1))
+    for n in 0..all.len() {
+        if all[n].touches(g.hero.body()) { g.struck = true }
+        // only for the picture: has it just gone by under the feet?
+        let feet = g.hero.at
+        let (now, was) = if n != 1 { (all[n].middle.z - feet.z, last[n].middle.z - before.z) } else { (all[n].middle.x - feet.x, last[n].middle.x - before.x) }
+        if airborne && now * was <= 0.0 {
+            g.show.cleared = g.show.clock
+            g.show.which = n.to_u32()
+            g.show.over = if n != 1 { kit.vec3(feet.x, 0.33, all[n].middle.z) } else { kit.vec3(all[n].middle.x, 0.33, feet.z) }
+        }
+    }
+    if g.struck {
+        ends(mut g, .Lost)
+        return
+    }
+    if g.hero.on_ground() && kit.cylinder(pad(g.round, g.score), 1.0, 0.04).holds(g.hero.at) {
+        g.show.lit[order(g.round, g.score).to_u64()] = g.show.clock
+        g.score += 1
+    }
+    if g.score == PADS {
+        if g.round + 1 == ROUNDS { ends(mut g, .Won) } else {
+            // the counts of the next round stand there at once
+            g.show.stopped = g.ticks
+            g.round += 1
+            g.rest = REST
+            g.ticks = 0
+            g.score = 0
+        }
+    } else if g.ticks >= limit(g.round) { ends(mut g, .Lost) }
+}
+fn ends(mut g: Play, how: kit.State) {
+    g.state = how
+    if how == .Lost { g.falls += 1 } else if g.best == 0 || g.total < g.best { g.best = g.total }
+    g.show.ended = g.show.clock
+}

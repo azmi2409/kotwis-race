@@ -1,0 +1,81 @@
+/// What is heard. It is asked for once in each step, after the rules and the show, and only looks at what has just
+/// happened: nothing here changes a play, and the player of its own, which tries out many steps ahead, is silent.
+namespace game
+
+/// The one sound of its own, see `about`.
+const MUSIC: u32 = 0
+
+/// How far below the last one a foot comes down again, in turns of the legs, and when the first does.
+const TREAD: f32 = std.f32.PI
+const FIRST_TREAD: f32 = 1.7
+/// How often a foot has come down in a run that has come this far.
+fn treads(stride: f32) -> i64 { ((stride - FIRST_TREAD) / TREAD).floor().to_i64() }
+/// The four pads of a round go up a chord, and the last one closes it an octave above the first.
+fn note(k: u32) -> f32 { [1.0f32, 1.25, 1.5, 2.0][std.num.min(k, PADS - 1).to_u64()] }
+/// How near a beam is to the courier: 1 at the feet, 0 from five metres on.
+fn nearness(g: Play, beam: kit.Vec3, n: u64) -> f32 {
+    let off = if n != 1 { beam.z - g.hero.at.z } else { beam.x - g.hero.at.x }
+    (1.0 - off.abs() / 5.0).max(0.0)
+}
+
+/// Whether something happened in this very step.
+fn Stage.just(s: Stage, when: u32) -> bool { s.since(when) == 1 }
+
+fn heard(g: Play, mut s: kit.Sound) {
+    let (show, now) = (g.show, g.show.now)
+
+    // one piece, always as loud, on the title and through every end: so it never begins anew
+    s.hold(.Own(MUSIC), kit.How { loud: 0.33 })
+    // the sea lies round everything, and the beams hum a chord, the nearer the louder
+    s.hold(.Sea, kit.How { loud: 0.15 })
+    let much = hum(g)
+    if much > 0.0 {
+        // right after a round its own beams die away where they stopped; the next one's are silent until they charge
+        let all = if g.rest > CHARGE { beams(g.round - 1, show.stopped) } else { beams(g.round, g.ticks) }
+        for n in 0..all.len() {
+            let near = nearness(g, all[n].middle, n)
+            let at = if n != 1 { kit.vec3(g.hero.at.x, 0.3, all[n].middle.z) } else { kit.vec3(all[n].middle.x, 0.3, g.hero.at.z) }
+            // the place is only for left and right; how loud it is goes by the courier, not by the camera. A far one is held, too:
+            // loops are told apart by their order
+            s.hold(.Engine, kit.How { loud: much * (0.03 + 0.13 * near), pitch: [1.5f32, 2.25, 1.875][n] * (1.0 + 0.10 * near), at: .Some(at), reach: 200.0 })
+        }
+    }
+
+    // a key that begins a game, or a round again
+    if show.just(show.began) { s.play(.Click, kit.How { loud: 0.8 }) }
+    if g.state == .Playing {
+        if g.hero.steer.jumped { s.play(.Jump, kit.How { loud: 0.6 }) }
+        if show.just(show.landed) { s.play(.Land, kit.How { loud: 0.6 }) }
+        else if g.hero.on_ground() && g.rest == 0 {
+            let tread = treads(now.stride)
+            if now.run > 0.3 && tread != treads(show.was.stride) { s.play(.Step, kit.How { loud: 0.35 + 0.35 * now.run, pitch: if tread % 2 == 0 { 0.95 } else { 1.05 } }) }
+            // whoever stops sets the other foot down
+            else if now.run <= 0.3 && show.was.run > 0.3 { s.play(.Step, kit.How { loud: 0.3 }) }
+        }
+        if show.just(show.cleared) { s.play(.Near, kit.How { loud: 0.6 }) }
+        // the beams wake before the next round
+        if g.rest == CHARGE { s.play(.Boost, kit.How { loud: 0.30 }) }
+        // the last three seconds
+        let left = limit(g.round) - g.ticks
+        if g.rest == 0 && (left == 180 || left == 120 || left == 60) { s.play(.Click, kit.How { loud: 0.9 }) }
+    }
+    for c in 0..4u64 {
+        if show.just(show.lit[c]) { s.play(.Pass, kit.How { loud: 0.75, pitch: note(if g.rest > 0 || g.state == .Won { PADS - 1 } else { g.score - 1 }) }) }
+    }
+
+    if g.state == .Lost {
+        if g.struck && show.just(show.ended) { s.play(.Hit, kit.How {}) }
+        if show.since(show.ended) == if g.struck { 22 } else { 1 } { s.play(.Lose, kit.How { loud: 0.7 }) }
+    }
+    // the rays meet in the crystal first
+    if g.state == .Won && show.since(show.ended) == 24 { s.play(.Win, kit.How { loud: 0.9 }) }
+}
+/// How strongly the beams hum, 0 to 1. As in the picture: they die away after a round, charge before the next, and go out at the end.
+fn hum(g: Play) -> f32 {
+    if !g.begun { return 0.0 }
+    if g.state == .Won || g.state == .Lost { return (1.0 - g.show.since(g.show.ended).to_f32() / 30.0).max(0.0) }
+    if g.rest > REST - 20 { return (g.rest - (REST - 20)).to_f32() / 20.0 }
+    if g.rest > CHARGE { return 0.0 }
+    if g.rest > 0 { return (1.0 - g.rest.to_f32() / CHARGE.to_f32()) * 0.6 }
+    1.0
+}

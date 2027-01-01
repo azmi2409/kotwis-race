@@ -1,0 +1,122 @@
+/// The courier: ten stiff pieces that hang on each other. The knees decide how high the hips are, so a foot that carries
+/// weight stands on the floor.
+namespace game
+
+/// A joint: where it is, how it is turned, and how large everything is.
+@derive(Copy)
+struct Joint { at: kit.Vec3, turn: kit.Turn, size: f32 }
+/// One that hangs on this one, `off` from it, turned by itself first.
+fn Joint.next(j: Joint, off: kit.Vec3, turn: kit.Turn) -> Joint { Joint { at: j.at.plus(j.turn.apply(off.times(j.size))), turn: turn.then(j.turn), size: j.size } }
+fn Joint.wear(j: Joint, mut p: kit.Picture, model: u32) { p.add(kit.Thing { shape: .Model(model), at: j.at, turn: j.turn, size: kit.vec3(j.size, j.size, j.size) }) }
+fn about_x(a: f32) -> kit.Turn { kit.turn_about(kit.RIGHT, a) }
+fn about_y(a: f32) -> kit.Turn { kit.turn_about(kit.UP, a) }
+fn about_z(a: f32) -> kit.Turn { kit.turn_about(kit.vec3(0.0, 0.0, 1.0), a) }
+
+/// From the hip to the knee, and from there to the sole.
+const THIGH: f32 = 0.350
+const SHIN: f32 = 0.396
+const TALL: f32 = 1.14
+
+/// How one leg stands: the thigh forward, the knee bent.
+fn leg(q: Pose, side: f32, t: f32) -> (f32, f32) {
+    let phase = q.stride + if side < 0.0 { std.f32.PI } else { 0.0 }
+    let (swing, lift) = (phase.sin(), phase.cos().max(-0.15) + 0.15)
+    let run = (0.72 * swing + 0.20, 0.22 + 1.30 * lift * lift)
+    let stand = if side > 0.0 { (0.02f32, 0.03f32) } else { (0.20 + 0.012 * (t * 1.9).sin(), 0.30f32) }
+    // up: one knee high, the other leg long; down: both reach for the ground
+    let up = if side > 0.0 { (1.15f32, 1.45f32) } else { (0.05f32, 0.95f32) }
+    let down = if side > 0.0 { (0.62f32, 0.70f32) } else { (0.30f32, 0.42f32) }
+    let k = q.rise * 0.5 + 0.5
+    let high = (between(down.0, up.0, k), between(down.1, up.1, k))
+    let low = (between(stand.0, run.0, q.run) + q.give * 0.62, between(stand.1, run.1, q.run) + q.give * 1.20)
+    (between(low.0, high.0, q.air), between(low.1, high.1, q.air))
+}
+/// How far below the hip the sole is.
+fn reach(l: (f32, f32)) -> f32 { let shin = l.0 - l.1 ; THIGH * l.0.cos() + SHIN * shin.cos() + 0.16 * (-shin).max(0.0).sin() * 0.75 + 0.05 * shin.max(0.0).sin() }
+
+fn runner(mut p: kit.Picture, g: Play) {
+    let k = p.between
+    let q = g.show.was.mix(g.show.now, k)
+    let t = p.time
+    let over = g.show.age(g.show.ended, k)
+    let (won, hit) = (g.state == .Won, g.state == .Lost && g.struck)
+    let legs = [leg(q, -1.0, t), leg(q, 1.0, t)]
+    let swing = q.stride.sin() * q.run * (1.0 - q.air)
+    let root = Joint { at: q.at, turn: about_z(-q.bank).then(about_y(q.yaw)), size: TALL }
+    let hips = reach(legs[0]).max(reach(legs[1])) + 0.030 * q.run * (1.0 - q.air) * (q.stride * 2.0 + 0.6).sin().max(0.0)
+    // glad after the win, and for a moment after each round
+    let cheer = if won { soft(0.25, 0.7, over) } else if g.rest > 0 { soft(REST.to_f32(), (REST - 16).to_f32(), g.rest.to_f32()) * soft((CHARGE - 14).to_f32(), (CHARGE + 4).to_f32(), g.rest.to_f32()) } else { 0.0 }
+    let hop = (t * 6.4).sin().abs() * cheer * 0.20
+    if hit {
+        // thrown on its back, away from where the beam came
+        let fall = soft(0.0, 0.42, over)
+        root.at = root.at.plus(kit.UP.times(0.75 * (std.f32.PI * (over / 0.46).clamp(0.0, 1.0)).sin() + 0.17 * fall)).minus(kit.way_of(q.yaw, 0.0).times(0.9 * fall))
+        root.turn = about_x(1.50 * fall).then(root.turn)
+        root.at = root.at.minus(root.turn.apply(kit.UP.times(hips * TALL * fall)).times(0.35))
+    }
+    let sag = if g.state == .Lost && !hit { soft(0.0, 0.5, over) } else { 0.0 }
+    let lean = -0.37 * q.run * (1.0 - q.air * 0.6) - q.give * 0.30 + q.air * q.rise * 0.10 - sag * 0.30
+    let breath = (t * 1.9).sin()
+    let still = (1.0 - q.run) * (1.0 - q.air) * (1.0 - cheer)
+    let body = root.next(kit.UP.times(hips + hop / TALL), about_z(0.035 * still).then(about_x(lean)).then(about_y(swing * 0.20 - 0.10 * still)))
+    body.wear(mut p, 22)
+    // the head stays level and looks where it goes; at rest it looks about a little
+    let about = (1.0 - q.run) * (1.0 - cheer)
+    let head = body.next(kit.vec3(0.0, 0.468 + 0.003 * breath, 0.0), about_x(-lean * 0.82 - 0.10 * q.air * q.rise + cheer * 0.22 - sag * 0.45 + 0.02 * breath).then(about_y(-swing * 0.16 + about * 0.20 * (t * 0.53).sin() * (t * 0.31).cos())))
+    head.wear(mut p, 21)
+
+    // the scarf hangs beside the pack, and flies when it runs
+    let wind = (q.run * 0.85 + q.air * 0.5).min(1.0)
+    for (side, long, lag) in [(-1.0f32, 5u32, 0.0f32), (-1.0, 4, 1.7)] {
+        let droop = between(1.42, 0.10 - 0.35 * q.rise * q.air, wind)
+        let link = body.next(kit.vec3(side * (0.128 + lag * 0.012), 0.462, 0.085), about_x(droop * 0.55).then(about_y(side * between(0.10, 0.12, wind))))
+        for n in 0..long {
+            let w = (t * between(1.7, 13.0, wind) - n.to_f32() * 0.95 - lag).sin()
+            link.size = TALL * (1.0 - n.to_f32() * 0.055)
+            link.wear(mut p, 23)
+            link = link.next(kit.vec3(0.0, 0.0, 0.198), about_x(w * between(0.05, 0.46, wind) + 0.05 * wind + if n == 0 { droop * 0.42 } else { 0.0 }).then(about_y(0.12 * wind * (w * 1.3 + lag))))
+        }
+    }
+    // the tail: three lengths, each a little later than the one before
+    let beat = t * between(1.5, 0.0, q.run) + q.stride * q.run
+    let link = body.next(kit.vec3(0.0, -0.015, 0.135), about_x(between(0.30, -0.18, q.run) - lean - q.air * q.rise * 0.55 + sag * 0.5).then(about_y(0.16 * beat.sin())))
+    link.wear(mut p, 24)
+    link = link.next(kit.vec3(0.0, 0.0, 0.205), about_x(between(-0.42, -0.10, q.run) - q.air * q.rise * 0.25).then(about_y(0.24 * (beat - 0.8).sin())))
+    link.wear(mut p, 25)
+    link = link.next(kit.vec3(0.0, 0.0, 0.200), about_x(between(-0.52, 0.16, q.run) - q.air * q.rise * 0.2).then(about_y(0.30 * (beat - 1.6).sin())))
+    link.wear(mut p, 26)
+
+    for (n, s) in [(0u64, -1.0f32), (1u64, 1.0)] {
+        let (thigh, knee) = legs[n]
+        let up = body.next(kit.vec3(s * 0.096, 0.0, 0.0), about_x(thigh - lean))
+        // the legs hang from the hips and don't lean with the back
+        up.turn = about_x(thigh + if hit { 0.35 * s + 0.3 } else { 0.0 }).then(about_z(s * (0.035 + 0.05 * q.air + 0.05 * (1.0 - q.run)))).then(root.turn)
+        up.wear(mut p, 29)
+        up.next(kit.vec3(0.0, -THIGH, 0.0), about_x(-knee)).wear(mut p, 30)
+        // arms go against the legs
+        let beat = -s * swing
+        let shoulder = between(between(0.04 + 0.02 * breath, 0.95 * beat - 0.12, q.run), between(-0.25, 0.75, q.rise * 0.5 + 0.5), q.air)
+        let elbow = between(between(0.24, 1.42 + 0.25 * beat, q.run), 0.85, q.air)
+        // at rest one arm is bent a little; after the win both go up beside the head
+        let rest = (1.0 - q.run) * (1.0 - q.air) * (1.0 - cheer) * if s > 0.0 { 1.0f32 } else { 0.0 }
+        let out = between(between(0.17, 0.13, q.run) + q.air * (0.62 - 0.25 * q.rise), 2.62 + 0.14 * (t * 12.8 + s).sin(), cheer) + rest * 0.10
+        let raised = between(shoulder, 0.12, cheer) + rest * 0.06
+        let arm = body.next(kit.vec3(s * 0.212, 0.372, 0.0), about_x(raised + if hit { 1.1 } else { 0.0 }).then(about_z(s * out)))
+        arm.wear(mut p, 27)
+        arm.next(kit.vec3(0.0, -0.232, 0.0), about_x(between(elbow, 0.10, cheer) + rest * 0.50).then(about_z(-s * rest * 0.22))).wear(mut p, 28)
+    }
+
+    // dust under the feet
+    let sand = kit.rgb(0xCDB892)
+    if q.run > 0.5 && q.air < 0.4 && g.state == .Playing {
+        p.stream(g.seed, "steps", q.at.plus(kit.way_of(q.yaw, 0.0).times(-0.25)).plus(kit.UP.times(0.05)), kit.Burst { look: .Smoke, count: 5, speed: 0.9, life: 0.40, size: 0.10, color: sand, falls: -0.4, way: kit.way_of(q.yaw, 0.6).times(-1.0).plus(kit.UP.times(1.4)), spread: 0.5 })
+    }
+    let landed = g.show.age(g.show.landed, k)
+    if landed < 0.6 { p.burst(g.seed, "landing", q.at.plus(kit.UP.times(0.06)), landed, kit.Burst { look: .Smoke, count: 14, speed: 2.4, life: 0.55, size: 0.17, color: sand, falls: 0.4, way: kit.UP, spread: 0.93 }) }
+    if hit {
+        let at = g.hero.at.plus(kit.UP.times(0.4))
+        p.burst(g.seed, "hit", at, over, kit.Burst { color: kit.rgb(0xFF6A30), speed: 8.5, size: 0.075, count: 70, life: 0.9, bright: 11.0 })
+        p.burst(g.seed, "singed", at, over - 0.04, kit.Burst { look: .Smoke, color: kit.rgb(0x4A4038), speed: 1.4, size: 0.34, count: 9, life: 1.5, falls: -0.9 })
+        if over < 0.16 { p.sprite(kit.Sprite { look: .Dust, at, tail: at, size: 4.2, color: kit.rgb(0xFFB080), bright: 5.0, fade: 1.0 - over / 0.16 }) }
+    }
+}

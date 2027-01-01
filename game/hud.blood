@@ -1,0 +1,85 @@
+/// The words: a title, what counts while one plays, and the two ends.
+namespace game
+
+const PEARL: u32 = 0xFFF8E6
+const INK: u32 = 0x0B2230
+const GOLD: u32 = 0xFFC95C
+/// For the words that say what to press: the brightest on their panel.
+const CALL: u32 = 0xFFE9A8
+
+fn name_of(round: u32) -> str { if round == 0 { "MORNING" } else if round == 1 { "AFTERNOON" } else if round == 2 { "DUSK" } else { "NIGHT" } }
+/// Steps as seconds with one decimal.
+fn time_of(steps: u32) -> str { "${steps / 60}.${steps % 60 / 6}" }
+
+fn hud(mut w: kit.Words, g: Play) {
+    let (pearl, ink, gold) = (kit.rgb(PEARL), kit.rgb(INK), kit.rgb(GOLD))
+    let t = g.show.clock.to_f32() * kit.STEP
+    if !g.begun {
+        // on the left, for the courier stands on the right
+        w.box(.Left, 7.0, 0.0, 86.0, 66.0, 3.0, ink.faded(0.70))
+        w.text(.Left, 14.0, -20.0, 15.4, gold, "SUN COURT")
+        w.box(.Left, 14.0, -10.5, 68.0, 0.5, 0.2, gold.faded(0.7))
+        w.text(.Left, 14.0, -4.0, 4.7, pearl, "Light the four pads. Jump the beams.")
+        key(mut w, 21.0, 6.0, 6.5, "W")
+        for (n, c) in [(0u32, "A"), (1u32, "S"), (2u32, "D")] { key(mut w, 14.0 + n.to_f32() * 7.0, 13.0, 6.5, c) }
+        w.text(.Left, 36.5, 13.0, 4.7, pearl, "Run")
+        key(mut w, 51.0, 13.0, 18.0, "Space")
+        w.text(.Left, 71.0, 13.0, 4.7, pearl, "Jump")
+        w.text(.Left, 14.0, 25.0, 5.2, kit.rgb(CALL).faded(0.94 + 0.06 * (t * 3.2).sin()), "Press any of these keys to begin")
+        // the page mutes by itself; the words and their place are the same in Slipstream
+        w.box(.BottomLeft, 7.0, 2.6, 37.0, 6.8, 1.6, ink.faded(0.55))
+        w.text(.BottomLeft, 10.0, 4.0, 4.0, pearl.faded(0.85), "M: sound on or off")
+        return
+    }
+    let since = g.show.since(g.show.ended)
+    if g.state == .Won {
+        if since < 50 { return }
+        let k = soft(50.0, 85.0, since.to_f32())
+        w.box(.BottomLeft, 7.0, 7.0, 82.0, 35.0, 3.0, ink.faded(0.70 * k))
+        w.text(.BottomLeft, 12.0, 28.6, 7.9, gold.faded(k), "THE COURT IS ALIGHT")
+        w.text(.BottomLeft, 12.0, 21.6, 5.0, pearl.faded(k), if g.falls == 0 { "${time_of(g.total)} seconds, without a fall" } else if g.falls == 1 { "${time_of(g.total)} seconds, one fall" } else { "${time_of(g.total)} seconds, ${g.falls} falls" })
+        w.text(.BottomLeft, 12.0, 15.6, 4.2, pearl.faded(k * 0.8), if g.best == g.total { "Your best so far" } else { "Your best: ${time_of(g.best)} seconds" })
+        w.text(.BottomLeft, 12.0, 9.4, 5.2, kit.rgb(CALL).faded(k * (0.94 + 0.06 * (t * 3.2).sin())), "Space to play again")
+        return
+    }
+    // the round and its four pads
+    w.box(.TopLeft, 3.0, 3.0, 52.0, 10.0, 2.0, ink.faded(0.72))
+    w.text(.TopLeft, 6.0, 5.5, 5.0, gold, name_of(g.round))
+    for k in 0..PADS {
+        let x = 35.5 + k.to_f32() * 4.6
+        let lit = k < g.score
+        let next = k == g.score && g.rest == 0
+        let big: f32 = if next { 3.4 + 0.35 * (t * 5.2).sin() } else { 3.0 }
+        w.box(.TopLeft, x - big * 0.5, 8.0 - big * 0.5, big, big, big * 0.5, if lit { kit.rgb(MINT) } else if next { kit.rgb(AMBER) } else { pearl.faded(0.26) })
+    }
+    let left = limit(g.round) - g.ticks
+    let late = left < 180
+    w.box(.TopRight, 3.0, 3.0, 25.0, 10.0, 2.0, ink.faded(0.72))
+    w.text(.TopRight, 5.5, 5.0, 6.0, if late { kit.rgb(0xFF8A6A) } else { pearl }, time_of(left))
+    w.bar(.TopRight, 5.5, 10.8, 20.0, 0.9, left.to_f32() / limit(g.round).to_f32(), if late { kit.rgb(0xFF6A48) } else { gold })
+
+    if g.state == .Lost {
+        if since < 26 { return }
+        let k = soft(26.0, 46.0, since.to_f32())
+        w.box(.Bottom, 0.0, 9.0, 108.0, 25.0, 3.0, ink.faded(0.76 * k))
+        w.text(.Bottom, 0.0, 21.0, 9.0, kit.rgb(0xFF9A78).faded(k), if g.struck { "THE BEAM GOT YOU" } else { "TOO LATE" })
+        w.text(.Bottom, 0.0, 13.0, 4.8, kit.rgb(CALL).faded(k * (0.94 + 0.06 * (t * 3.2).sin())), "Space to try the ${if g.round == 0 { "morning" } else if g.round == 1 { "afternoon" } else if g.round == 2 { "dusk" } else { "night" }} again, R for a new game")
+        return
+    }
+    if g.rest > 0 {
+        let k = soft(0.0, 20.0, g.rest.to_f32()) * soft(REST.to_f32(), REST.to_f32() - 26.0, g.rest.to_f32())
+        w.box(.Middle, 0.0, -20.0, 98.0, 27.0, 3.0, ink.faded(0.70 * k))
+        w.text(.Middle, 0.0, -24.5, 11.0, gold.faded(k), name_of(g.round))
+        w.text(.Middle, 0.0, -14.0, 5.0, pearl.faded(k), if g.round == 1 { "Round 2 of $ROUNDS: a second beam from the left" } else if g.round == 2 { "Round 3 of $ROUNDS: both beams are faster" } else { "Round 4 of $ROUNDS: a third beam" })
+    } else if g.round == 0 && g.score < 2 && g.ticks < 200 {
+        let k = 1.0 - soft(160.0, 200.0, g.ticks.to_f32())
+        w.box(.Bottom, 0.0, 3.5, 96.0, 10.0, 2.0, ink.faded(0.70 * k))
+        w.text(.Bottom, 0.0, 6.2, 4.6, pearl.faded(k), "Run to the amber light. Space jumps the beam.")
+    }
+}
+/// A key as it looks on the keyboard, `x` from the left edge.
+fn key(mut w: kit.Words, x: f32, y: f32, wide: f32, name: str) {
+    w.box(.Left, x, y + 0.5, wide, 6.4, 1.2, kit.rgb(0x8A6A34))
+    w.box(.Left, x, y, wide, 6.0, 1.2, kit.rgb(0xF4E3BC))
+    w.text(.Left, x + wide * 0.5 - name.len().to_f32() * 0.98 - 0.35, y, 4.4, kit.rgb(INK), name)
+}

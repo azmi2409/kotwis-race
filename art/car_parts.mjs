@@ -64,11 +64,18 @@ const mesh = (p, k, cell = 0.018) => { const i = floor(p[1] / cell), a = (p[0] /
 /** Metallic clearcoat: flake in the colour, a very smooth, slightly metallic surface that mirrors the sky. */
 export const coat = (col, p) => { const f = noise(p[0] * 260, p[1] * 260, p[2] * 260), g = noise(p[0] * 900 + 5, p[1] * 900, p[2] * 900), peel = billows(p[0] * 70, p[1] * 70, p[2] * 70, 2); return { c: col.map((v) => clamp(v * (0.9 + 0.13 * f + 0.05 * g))), r: 0.17 + 0.05 * f, m: 0.6 + 0.2 * g, h: (peel - 0.5) * 0.00025 }; };
 export const black = (p) => ({ c: hex(0x0c0d0f), r: 0.85, m: 0, h: 0 });
+/** Textured black plastic for bumpers and sills of everyday cars. */
+export const plastic = (p) => { const f = noise(p[0] * 500, p[1] * 500, p[2] * 500); return { c: hex(0x141517).map((v) => v * (0.9 + 0.2 * f)), r: 0.75, m: 0, h: f * 0.0002 }; };
+/** A grille of horizontal black slats with deep gaps between them. */
+export const slats = (p) => { const s = 0.5 + 0.5 * sin(p[1] * 110); return { c: blend(hex(0x020203), hex(0x1c1e21), s), r: 0.6, m: 0.1, h: -0.004 * (1 - s), o: 0.5 + 0.5 * s }; };
+/** Plain solid (non metallic) paint, for vans and fleet cars. */
+export const solid = (col, p) => { const f = noise(p[0] * 200, p[1] * 200, p[2] * 200); return { c: col.map((v) => clamp(v * (0.94 + 0.06 * f))), r: 0.38 + 0.05 * f, m: 0, h: 0 }; };
 const glassLook = (p) => { const f = noise(p[0] * 6, p[1] * 6, p[2] * 6); return { c: blend(hex(0x0a1218), hex(0x1b2a34), f * 0.5), r: 0.04, m: 0.55, h: 0 }; };
 
 /** Everything that is the same on every car. `spec` (see supercar.mjs) says what makes this one. */
 export function buildCar(spec) {
-  const m = new Model(spec.name), skin = m.skin(`${spec.name}_paint_and_carbon`, 1024), paint = hex(spec.paint);
+  const m = new Model(spec.name), skin = m.skin(`${spec.name}_${spec.skinName ?? 'paint_and_carbon'}`, 1024), paint = hex(spec.paint);
+  const coat_ = spec.finish === 'solid' ? solid : coat, trim = spec.trim === 'plastic' ? plastic : carbon;
   const tyre = m.stuff('tyre_rubber', { color: 0x1a1a1c, rough: 0.92 });
   const alloy = m.stuff('alloy_wheel', { color: spec.alloy ?? 0x5a5f68, rough: 0.28, metal: 1 });
   const disc = m.stuff('brake_disc_steel', { color: 0x8a8d92, rough: 0.5, metal: 0.9 });
@@ -87,13 +94,13 @@ export function buildCar(spec) {
   const bodyLook = (u, v, p, n) => {
     const [x, y, z] = p, ax = abs(x);
     for (const w of arches) if (n[1] < 0.5 && hypot(z - w.z, y - w.y) < w.ra + 0.004 && ax < w.inner + 0.16) return { c: hex(0x0b0b0c), r: 0.92, m: 0, h: -0.004 };
-    if (y < spec.sill) { const k = ease(spec.sill, spec.sill - 0.015, y); return carbon(p, k); }
+    if (y < spec.sill) { const k = ease(spec.sill, spec.sill - 0.015, y); return trim(p, k); }
     if (n[1] < -0.5) return black(p);
     for (const q of zones) {
       const k = box(ax, q.ax[0], q.ax[1], 0.03) * box(y, q.y[0], q.y[1], 0.03) * box(z, q.z[0], q.z[1], 0.04);
-      if (k > 0.5) return q.kind === 'carbon' ? carbon(p) : mesh(p, k);
+      if (k > 0.5) return q.kind === 'carbon' ? trim(p) : q.kind === 'paint' ? coat_(paint, p) : q.kind === 'slats' ? slats(p) : q.kind === 'chrome' ? { c: hex(0xc8ccd2), r: 0.12, m: 1, h: 0.001 } : mesh(p, k);
     }
-    let l = coat(paint, p);
+    let l = coat_(paint, p);
     // panel gaps
     let seam = 0;
     const d = spec.door;
@@ -109,13 +116,13 @@ export function buildCar(spec) {
     const g = glassAt(p, n);
     if (g > 0.5) return glassLook(p);
     if (spec.louver && p[2] > spec.louver.z && n[1] > 0.4) { const k = ease(0.55, 0.5, abs(p[0])); const s = 0.5 + 0.5 * sin(p[2] * 230); if (k > 0.3) return { c: blend(paint, hex(0x050506), 0.85 * (s > 0.5 ? 1 : 0.3)), r: 0.6, m: 0.3, h: -0.004 * s }; }
-    if (spec.roofCarbon && n[1] > 0.92 && abs(p[0]) < (spec.roofStrip ?? 9) && p[2] > spec.roofCarbon[0] && p[2] < spec.roofCarbon[1]) return carbon(p);
-    const l = coat(paint, p);
+    if (spec.roofCarbon && n[1] > 0.92 && abs(p[0]) < (spec.roofStrip ?? 9) && p[2] > spec.roofCarbon[0] && p[2] < spec.roofCarbon[1]) return trim(p);
+    const l = coat_(paint, p);
     return l;
   });
   // carbon splitter, diffuser, side skirts, mirrors
-  for (const s of spec.carbonParts) skin.sheet(s.at, s.grid, s.px, (u, v, p) => carbon(p));
-  for (const s of spec.paintParts ?? []) skin.sheet(s.at, s.grid, s.px, (u, v, p) => coat(paint, p));
+  for (const s of spec.carbonParts ?? []) skin.sheet(s.at, s.grid, s.px, (u, v, p) => (s.look ?? trim)(p));
+  for (const s of spec.paintParts ?? []) skin.sheet(s.at, s.grid, s.px, (u, v, p) => coat_(paint, p));
   // ---- wing
   if (spec.wing) {
     const w = spec.wing, half = w.span / 2;
@@ -127,7 +134,10 @@ export function buildCar(spec) {
     }
   }
   // ---- lights
+  const plate = (spec.lights.some((l) => l.kind === 'plate')) ? m.stuff('number_plate_black', { color: 0x101114, rough: 0.5, metal: 0.2 }) : null;
   for (const l of spec.lights) {
+    // a lamp given as its own shape (a flat blob on a flat face), not as a patch over the body
+    if (l.at) { ({ lens, led: headLed, tail: tailLed, plate })[l.kind].sheet(l.at, ...(l.grid ?? [12, 6])); continue; }
     const base = l.on === 'cab' ? cab : tub, [gu, gv] = l.grid ?? [10, 2];
     const mirrored = (sd) => (u, v) => { const [U, V] = l.map(u, v); return [sd < 0 ? 0.5 - U : U, V]; };
     if (l.kind === 'lens') for (const sd of [-1, 1]) lens.sheet(over(base, mirrored(sd), 0.002), gu, gv);

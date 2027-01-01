@@ -6,7 +6,7 @@ import { Model } from '../engine/art/sculpt.mjs';
 import { slab, post, concrete, steel, glass, within, line, ease, blend, hex, noise, billows } from './blocks.mjs';
 const { abs, floor, max } = Math;
 
-const m = new Model('mall'), skin = m.skin('mall_panels_and_glass', 1024);
+const m = new Model('mall'), skin = m.skin('mall_panels_and_glass', 512, 1024);
 const steelS = m.stuff('mall_canopy_steel', { color: 0xffffff, rough: 0.35, metal: 0.85 });
 const plant = m.stuff('mall_roof_plant_grey', { color: 0xffffff, rough: 0.6, metal: 0.4 });
 const magenta = m.stuff('mall_brand_panel_magenta', { color: 0xffffff, rough: 0.35, metal: 0.1 });
@@ -44,8 +44,8 @@ const roof = (p, n) => ({ ...concrete(p, n, { base: 0x9a9892, grain: 0.2, dirt: 
 const under = (p, n) => ({ c: hex(0xd8d8d4), r: 0.6, m: 0.2, h: 0 });
 
 // main box and the atrium
-slab(skin, [0, H / 2, 0], [2 * FX, H, 50], cladding, { dens: 8, looks: { py: roof, ny: under }, denses: { px: 14, nx: 4, py: 2, ny: 1, pz: 9, nz: 9 } });
-slab(skin, [FX + 1.0, AH / 2, 0], [2.0, AH, 2 * AZ], curtain, { dens: 14, looks: { py: (p, n) => steel(p, n, { base: 0x70757b }), ny: under }, denses: { py: 6, ny: 2 } });
+slab(skin, [0, H / 2, 0], [2 * FX, H, 50], cladding, { dens: 8, looks: { py: roof, ny: under }, denses: { px: 9, nx: 4, py: 2, ny: 1, pz: 6, nz: 6 } });
+slab(skin, [FX + 1.0, AH / 2, 0], [2.0, AH, 2 * AZ], curtain, { dens: 9, looks: { py: (p, n) => steel(p, n, { base: 0x70757b }), ny: under }, denses: { py: 6, ny: 2 } });
 // parapet lip round the atrium top
 slab(skin, [FX + 1.0, AH + 0.2, 0], [2.3, 0.4, 2 * AZ + 0.3], (p, n) => steel(p, n, { base: 0x4a4e54 }), { dens: 8 });
 // canopy over the entrance, two posts, a light strip under its front edge

@@ -17,6 +17,7 @@ const CYAN: u32 = 0x2FF5E0
 const SEE_CARS: f32 = 230.0
 const SEE_CITY: f32 = 120.0
 const SEE_BACK: f32 = 24.0
+const START_ARCH: f32 = 42.0
 
 fn evenly(k: f32) -> kit.Vec3 { kit.vec3(k, k, k) }
 fn model(n: u32, at: kit.Vec3, turn: kit.Turn) -> kit.Thing { kit.Thing { shape: .Model(n), at, turn } }
@@ -51,7 +52,7 @@ fn sky(mut p: kit.Picture, g: Play) {
     p.exposure = 1.26
     p.haze = 260.0
     p.clouds = 0.4
-    p.wet = .Some(kit.Wet { level: 0.0, much: 0.35 })
+    p.wet = .Some(kit.Wet { level: 0.0, much: 0.2 })
 }
 
 /// The road: the carriageway of four lanes, the median, the carriageway the other way, and the pavements. Slabs stand at
@@ -67,7 +68,21 @@ fn road(mut p: kit.Picture, cd: f32) {
     p.add(slab(kit.vec3(40.0, -0.3, z), kit.vec3(60.0, 0.5, len), 0x5E6B4A, 0.0))
     p.add(slab(kit.vec3(-58.0, -0.3, z), kit.vec3(70.0, 0.5, len), 0x5E6B4A, 0.0))
     // edge lines and the lane dashes
-    for x in [-7.0f32, 7.0, -9.4, -16.0] { p.add(slab(kit.vec3(x, 0.006, z), kit.vec3(0.18, 0.012, len), if x < -9.0 { 0xE8E2D0 } else { 0xF2F0E6 }, 0.0)) }
+    for x in [-7.0f32, 7.0, -9.4, -16.0] { p.add(slab(kit.vec3(x, 0.006, z), kit.vec3(0.18, 0.012, len), if x < -9.0 { 0xE8E2D0u32 } else { 0xF2F0E6 }, 0.0)) }
+    // the kerbs and the dark gutters beside them
+    for (x, gutter) in [(7.3f32, 6.85f32), (-7.3, -6.85), (-9.1, -9.55), (-16.45, -16.0)] {
+        p.add(slab(kit.vec3(x, 0.08, z), kit.vec3(0.3, 0.18, len), 0xA9A59C, 0.0))
+        p.add(slab(kit.vec3(gutter, 0.0075, z), kit.vec3(0.5, 0.012, len), 0x131417, 0.0))
+    }
+    // the tracks of the tyres: darker and smoother, so the low sun lies along them
+    for l in 0..LANES {
+        for side in [-0.85f32, 0.85] { p.add(kit.Thing { rough: 0.5, ..slab(kit.vec3(lane_x(l) + side, 0.005, z), kit.vec3(0.42, 0.012, len), 0x22242A, 0.0) }) }
+    }
+    // the joints of the slabs, across the carriageway every 25 m
+    let joints = ((cd - SEE_BACK) / 25.0).floor()
+    for n in 0..((SEE_CARS * 0.6 + SEE_BACK) / 25.0).to_u32() {
+        p.add(slab(kit.vec3(0.0, 0.006, -((joints + n.to_f32()) * 25.0)), kit.vec3(ROAD_HALF * 2.0, 0.012, 0.07), 0x0E0F12, 0.0))
+    }
     let first = ((cd - SEE_BACK) / 9.0).floor()
     for n in 0..((SEE_CARS + SEE_BACK) / 9.0).to_u32() {
         let at = -((first + n.to_f32()) * 9.0 + 3.0)
@@ -90,7 +105,10 @@ fn city(mut p: kit.Picture, g: Play, cd: f32) {
     }
     for k in 0..4u32 {
         let mall = 700.0 + 600.0 * k.to_f32()
-        if (mall - cd).abs() < SEE_CITY + 30.0 { p.add(model(MODEL_MALL, kit.vec3(-42.9, 0.0, -mall), kit.Turn {})) }
+        if (mall - cd).abs() < SEE_CITY + 30.0 {
+            p.add(model(MODEL_MALL, kit.vec3(-42.9, 0.0, -mall), kit.Turn {}))
+            p.sign(kit.Sign { at: kit.vec3(-27.4, 13.0, -mall + 17.0), turn: about_y(std.f32.PI * 0.5), wide: 9.0, high: 2.8, size: 1.2, color: kit.rgb(0xFFFFFF), glow: 1.0, text: "KOTA WISATA\nMALL" })
+        }
     }
     let beds = ((cd - SEE_BACK) / 8.0).floor()
     for n in 0..((SEE_CITY + SEE_BACK) / 8.0).to_u32() {
@@ -104,6 +122,7 @@ fn city(mut p: kit.Picture, g: Play, cd: f32) {
     for n in 0..((SEE_CITY + SEE_BACK) / 36.0 + 1.0).to_u32() {
         let z = -((poles + n.to_f32()) * 36.0 + 10.0)
         p.add(model(MODEL_LAMP, kit.vec3(8.6, 0.0, z), turn_in))
+        p.sprite(kit.Sprite { look: .Dust, at: kit.vec3(5.3, 10.0, z), tail: kit.vec3(5.3, 10.0, z), size: 2.6, color: kit.rgb(0xFFCF8A), bright: 1.8, fade: 0.5 })
         if n < 5 { p.lamp(kit.vec3(5.3, 9.8, z), kit.rgb(0xFFD9A0), 22.0, 1.2) }
     }
 }
@@ -115,6 +134,14 @@ fn gates(mut p: kit.Picture, g: Play, cd: f32) {
         if d > cd - SEE_BACK && d < cd + SEE_CITY + 60.0 {
             p.add(model(MODEL_SIGN, kit.vec3(0.0, 0.0, -d), kit.Turn {}))
             p.sign(kit.Sign { at: kit.vec3(0.0, 7.2, -d + 0.70), wide: 7.4, high: 2.3, size: 0.95, color: kit.rgb(0xF4F7F2), back: .Some(kit.rgb(0x0E5B33)), glow: 0.9, text: "TIER ${tier + 1}\n${d.to_u32()} M" })
+        }
+    }
+    // the entrance at the start, read from behind while the car waits and from the road when it drives in
+    for at in [START_ARCH, -26.0f32] {
+        if at > cd - SEE_BACK && at < cd + SEE_CARS {
+            p.add(model(MODEL_ARCH, kit.vec3(0.0, 0.0, -at), kit.Turn {}))
+            let (face, turn) = if at > 0.0 { (1.28f32, kit.Turn {}) } else { (-1.28f32, about_y(std.f32.PI)) }
+            p.sign(kit.Sign { at: kit.vec3(0.0, 6.85, -at + face), turn, wide: 16.4, high: 1.1, size: 0.78, color: kit.rgb(0xFFF1C8), back: .Some(kit.rgb(0x10161E)), glow: 1.2, text: "PINTU MASUK UTAMA" })
         }
     }
     if FINISH > cd - SEE_BACK && FINISH < cd + SEE_CARS + 60.0 {
@@ -193,6 +220,11 @@ fn hero(mut p: kit.Picture, g: Play, now: Pose) {
             let pipe = at.plus(turn.apply(kit.vec3(s * 0.45, 0.38, 2.45)))
             p.stream(g.seed, if s < 0.0 { "flame_l" } else { "flame_r" }, pipe, kit.Burst { count: 16, speed: 11.0, life: 0.28, size: 0.16, color: kit.rgb(0x78C8FF), bright: 7.0, falls: 0.0, way: kit.vec3(0.0, 0.05, 1.0), spread: 0.10 })
         }
+        for s in [-1.0f32, 1.0] {
+            let pipe = at.plus(turn.apply(kit.vec3(s * 0.45, 0.38, 2.45)))
+            p.stream(g.seed, if s < 0.0 { "gold_l" } else { "gold_r" }, pipe, kit.Burst { count: 10, speed: 8.0, life: 0.2, size: 0.10, color: kit.rgb(0xFFB640), bright: 6.0, falls: 0.0, way: kit.vec3(0.0, 0.05, 1.0), spread: 0.06 })
+            p.sprite(kit.Sprite { look: .Dust, at: pipe.plus(kit.vec3(0.0, 0.0, 0.8)), tail: pipe, size: 1.1, color: kit.rgb(0x78A8FF), bright: 2.0, fade: 0.4 })
+        }
         p.lamp(at.plus(kit.vec3(0.0, 0.5, 3.4)), kit.rgb(0x78C8FF), 7.0, 1.0)
     }
     // drifting smoke from the rear wheels
@@ -234,9 +266,9 @@ fn hero(mut p: kit.Picture, g: Play, now: Pose) {
 
 /// Streaks of air at the sides, longer the faster.
 fn streaks(mut p: kit.Picture, g: Play, now: Pose) {
-    if g.speed < 18.0 { return }
+    if g.speed < 20.0 { return }
     let first = ((now.d - 20.0) / 6.0).floor()
-    let length = g.speed * 0.05 * (1.0 + g.surge)
+    let length = g.speed * 0.16 * (1.0 + g.surge)
     for n in 0..40u32 {
         let c = first + n.to_f32()
         let x = (noise(c + 1.1) - 0.5) * 30.0
@@ -245,6 +277,6 @@ fn streaks(mut p: kit.Picture, g: Play, now: Pose) {
         let z = -(c * 6.0 + noise(c + 0.5) * 6.0)
         if (x - now.x).abs() < 2.2 { continue }
         let at = kit.vec3(x, y, z)
-        p.sprite(kit.Sprite { look: .Spark, at, tail: at.plus(kit.vec3(0.0, 0.0, length)), size: 0.025, color: kit.rgb(0xFFF1D8), bright: 1.4 + 2.0 * g.surge, fade: 0.55 })
+        p.sprite(kit.Sprite { look: .Spark, at, tail: at.plus(kit.vec3(0.0, 0.0, length)), size: 0.035, color: kit.rgb(0xFFF1D8), bright: 2.4 + 2.0 * g.surge, fade: 0.45 })
     }
 }

@@ -1,0 +1,6 @@
+# Drive straight on in the starting lane and hit the traffic.
+seed 1
+tap begin
+until state = lost within 90s hold nitro
+expect state = lost
+expect crashes = 3

@@ -1,239 +1,329 @@
-/// Sun Court. A courier lights four pads in order and jumps the beams that sweep the court. Four rounds: morning,
-/// afternoon, dusk and night. Nothing moves before the first key. Who is hit begins the same round again.
+/// Kota Wisata: Asphalt Drift. A run down 2500 metres of a divided four-lane road, round the traffic and through the
+/// arch at the end, in a coupe or a V12 hyper. Three crashes end the run. Near misses and the chevron pads refill the
+/// nitro, and a pad also sends a shockwave through the car: a burst of speed.
 ///
-/// The rules are here; show.blood keeps what only the picture needs, picture.blood shows the court, runner.blood the
-/// courier, hud.blood the words. heard.blood says what is heard.
+/// The rules are here and in traffic.blood (the road and its cars, made from the seed). show.blood keeps what only the
+/// picture needs, picture.blood shows the road, hud.blood the words. heard.blood says what is heard.
 namespace game
 
 const LEFT: u32 = 0
 const RIGHT: u32 = 1
-const AHEAD: u32 = 2
-const BACK: u32 = 3
-const JUMP: u32 = 4
+const NITRO: u32 = 2
+const BRAKE: u32 = 3
+const SWITCH: u32 = 4
 const RESTART: u32 = 5
 const BEGIN: u32 = 6
-/// Steps for one round: 12 seconds, a little more with two beams, and 16 with three.
-fn limit(round: u32) -> u32 { if round == 0 { 720 } else if round < 3 { 780 } else { 960 } }
-const PADS: u32 = 4
-const ROUNDS: u32 = 4
-/// Steps between two rounds: the courier stands and is glad, and in the last ones the beams charge without doing harm.
-const REST: u32 = 110
-const CHARGE: u32 = 48
+
+/// Three crashes and the run is over.
+const MAX_CRASHES: u32 = 3
+/// Steps in which a crashed car can't crash again: two seconds.
+const GHOST: u32 = 120
+/// Steps in which the bounce is not steered away at once.
+const STUN: u32 = 24
+/// Half of the road that a car can use: its middle stays inside this, or its side meets the barrier.
+const EDGE_X: f32 = 6.2
+/// Half width and half length of the player's car, for hits. A little smaller than the model: the game is forgiving.
+const PLAYER_HW: f32 = 0.9
+const PLAYER_HL: f32 = 2.1
+/// A car passed with less than this between the sides, and no touch, is a near miss.
+const NEAR_GAP: f32 = 1.2
+/// The pad catches a car whose middle is this near to its middle.
+const PAD_HW: f32 = 1.8
+const START_SPEED: f32 = 16.0
+const START_NITRO: f32 = 60.0
+const NITRO_MAX: f32 = 100.0
+const PAD_NITRO: f32 = 35.0
+/// Extra metres a second that a shockwave gives at first, and fades in a second.
+const SURGE_PUSH: f32 = 12.0
+
+/// The two cars. 0: Track Sports Coupe, 1: V12 Hyper Supercar.
+fn car_name(car: u32) -> str { if car == 0 { "TRACK SPORTS COUPE" } else { "V12 HYPER SUPERCAR" } }
+/// Its model in `about`.
+fn car_model(car: u32) -> u32 { if car == 0 { 1 } else { 0 } }
+/// How much faster than the cruise of the tier it goes.
+fn scale_of(car: u32) -> f32 { if car == 0 { 1.0 } else { 1.10 } }
+/// The fastest sideways, metres a second, and how quickly it gets there.
+fn lat_max_of(car: u32) -> f32 { if car == 0 { 13.5 } else { 11.5 } }
+fn lat_rate_of(car: u32) -> f32 { if car == 0 { 80.0 } else { 55.0 } }
+/// Nitro: metres a second more, and how much of the gauge one step takes.
+fn push_of(car: u32) -> f32 { if car == 0 { 11.0 } else { 17.0 } }
+fn drain_of(car: u32) -> f32 { if car == 0 { 0.55 } else { 0.85 } }
+/// What a near miss gives to the gauge.
+fn near_of(car: u32) -> f32 { if car == 0 { 18.0 } else { 14.0 } }
+/// The speed it keeps to in each tier of 500 metres, metres a second: it climbs smoothly at each border.
+fn cruise_of(tier: u32) -> f32 { [27.0f32, 32.0, 37.0, 42.0, 47.0][std.num.min(tier, TIERS - 1).to_u64()] }
+
+fn approach(a: f32, b: f32, most: f32) -> f32 { a + (b - a).clamp(-most, most) }
+fn nearest_lane(x: f32) -> u32 { ((x / LANE_W) + 1.5).round().clamp(0.0, 3.0).to_u32() }
 
 pub struct Play {
-    /// The seed varies the islands and the sparks. The beams are always the same, for practice.
+    /// The seed makes the traffic, with the number of the run, so each run has other cars.
     seed: u64
     detail: u32
-    /// False on the title, until somebody presses a key.
-    begun: bool = false
-    /// From 0.
-    round: u32 = 0
-    rest: u32 = 0
-    /// Steps of this round, and of all rounds that were played.
-    ticks: u32 = 0
-    total: u32 = 0
-    falls: u32 = 0
-    /// The shortest whole game since the page was opened. 0: none yet.
-    best: u32 = 0
-    score: u32 = 0
-    hero: kit.Walker
-    room: Vec<kit.Solid>
-    struck: bool = false
+    run: u32 = 0
+    car: u32 = 0
     state: kit.State = .Menu
-    /// What was held in the last step, for the player of its own.
+    track: Track
+    /// Whether the cars of this track leave a way to the arch, worked out from the rows again.
+    paths_ok: bool = true
+    /// Metres along the road, and where across it (0 in the middle, right is plus), and how fast across.
+    d: f32 = 0.0
+    x: f32 = 0.0
+    vx: f32 = 0.0
+    speed: f32 = START_SPEED
+    nitro: f32 = START_NITRO
+    /// 1 when a shockwave has just begun, down to 0 in a second.
+    surge: f32 = 0.0
+    burning: bool = false
+    crashes: u32 = 0
+    /// Steps of being a ghost, and of the bounce.
+    ghost: u32 = 0
+    stun: u32 = 0
+    /// The first car that may still be in reach, the first that is not passed, the next pad, and which pads were taken.
+    scan: u64 = 0
+    passed: u64 = 0
+    next_pad: u64 = 0
+    pads_got: u32 = 0
+    near: u32 = 0
+    boosts: u32 = 0
+    /// Steps of this run, and the fewest that a won run took. 0: none yet.
+    ticks: u32 = 0
+    best: u32 = 0
     held: u32 = 0
     show: Stage
 }
 
-/// The corners: near left, far left, far right, near right.
-fn corner(c: u32) -> kit.Vec3 {
-    kit.vec3(if c < 2 { -4.0 } else { 4.0 }, 0.0, if c == 1 || c == 2 { -4.0 } else { 4.0 })
-}
-/// Which corner is the pad number `k` of a round.
-fn order(round: u32, k: u32) -> u32 {
-    let all: [u32; 4] = if round == 0 { [0, 1, 2, 3] } else if round == 1 { [2, 0, 1, 3] } else if round == 2 { [1, 2, 0, 3] } else { [0, 2, 1, 3] }
-    all[std.num.min(k, PADS - 1).to_u64()]
-}
-fn pad(round: u32, k: u32) -> kit.Vec3 { corner(order(round, k)) }
-
-/// Back and forth between -6 and 6; one metre takes `slow` steps.
-fn sweep(ticks: u32, slow: u32) -> f32 {
-    6.0 - ((ticks % (slow * 24)).to_f32() - (slow * 12).to_f32()).abs() / slow.to_f32()
-}
-/// The first beam lies across the court and comes from the far side; the second, from the second round on, comes from the
-/// left, and a third in the last round begins in the
-/// middle. The dusk is the fastest.
-fn beams(round: u32, ticks: u32) -> Vec<kit.Solid> {
-    let first = kit.block(kit.vec3(0.0, 0.2, sweep(ticks, if round == 2 { 10 } else { 12 })), kit.vec3(13.0, 0.25, 0.28))
-    if round == 0 { return [first] }
-    let second = kit.block(kit.vec3(sweep(ticks, if round == 2 { 14 } else { 18 }), 0.2, 0.0), kit.vec3(0.28, 0.25, 13.0))
-    if round < 3 { return [first, second] }
-    // a quarter of the way ahead of the first: they meet twice on each round trip, and one jump clears both
-    [first, second, kit.block(kit.vec3(0.0, 0.2, sweep(ticks + 72, 12)), kit.vec3(13.0, 0.25, 0.28))]
-}
-
-fn begins(seed: u64, detail: u32, round: u32) -> Play {
-    let start = if round == 0 { kit.vec3(0.0, 0.0, 4.0) } else { corner(3) }
-    let room = kit.room(13.0, 13.0, 2.4, 0.3)
-    let hero = kit.walker(start)
-    hero.step(kit.Vec3 {}, false, false, room)
-    Play { seed, detail, round, hero, room, show: Stage.new(start) }
+fn begins(seed: u64, detail: u32, run: u32, car: u32) -> Play {
+    let track = track_of(seed + run.to_u64())
+    let paths_ok = winnable(track.clone()) && pads_on_path(track.clone())
+    Play { seed, detail, run, car, track, paths_ok, x: lane_x(2), show: Stage.new() }
 }
 
 impl kit.Game for Play {
     fn about() -> kit.About {
-        kit.about("Sun Court")
-            .model("terrace.glb").model("plinth.glb").model("sun.glb").model("sunfire.glb")
-            .model("pad.glb").model("padlight.glb").model("marker.glb")
-            .model("beam.glb").model("coil.glb").model("emitter.glb")
-            .model("column.glb").model("ruin.glb").model("arch.glb").model("brazier.glb")
-            .model("isle.glb").model("trunk.glb").model("frond.glb").model("stack.glb").model("reef.glb").model("seabed.glb").model("dhow.glb")
-            .model("head.glb").model("coat.glb").model("scarf.glb").model("tail1.glb").model("tail2.glb").model("tail3.glb")
-            .model("sleeve.glb").model("glove.glb").model("thigh.glb").model("boot.glb")
-            .loop_part("music", "music.mp3", 0.12, 54.545458)
+        let a = kit.about("Kota Wisata: Asphalt Drift")
+            .add_models(["supercar.glb", "coupe.glb", "sedan.glb", "suv.glb", "van.glb", "archway.glb", "palm.glb", "median_planter.glb", "ruko.glb", "lamp.glb", "mall.glb", "sign.glb"])
+        a = a.touch().thumbs([NITRO, BRAKE, RESTART])
             .action("left", ["KeyA", "ArrowLeft"])
             .action("right", ["KeyD", "ArrowRight"])
-            .action("ahead", ["KeyW", "ArrowUp"])
-            .action("back", ["KeyS", "ArrowDown"])
-            .action("jump", ["Space"])
+            .action("nitro", ["KeyW", "ArrowUp"])
+            .action("brake", ["KeyS", "ArrowDown"])
+            .action("switch", ["Space"])
             .action("restart", ["KeyR"])
             .action("begin", ["Enter"])
+        a
     }
 
     fn meshes(_level: u32) -> Vec<kit.Mesh> { [] }
-    fn start(seed: u64, level: u32) -> Self { begins(seed, level, 0) }
+    fn decals() -> bool { false }
+    fn start(seed: u64, level: u32) -> Self { begins(seed, level, 0, 0) }
 
     fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {
-        // R is a new game at any time. Space and Enter go on after an end, once its words are there to read: after a loss
-        // with the same round, after the win with a new game.
+        let over = g.state == .Won || g.state == .Lost
         let since = g.show.since(g.show.ended)
-        let on = i.pressed(JUMP) || i.pressed(BEGIN)
-        let retry = g.state == .Lost && since > 32 && on
-        if i.pressed(RESTART) || retry || (g.state == .Won && since > 75 && on) {
-            let next = begins(g.seed, g.detail, if retry { g.round } else { 0 })
-            next.begun = true
-            next.state = .Playing
-            next.held = i.now.held
+        // R is a new run at any time, straight into the road with the same car. Enter does the same after an end,
+        // once its words are there to read, and Space goes back to the title to choose the other car.
+        let again = g.state != .Menu && (i.pressed(RESTART) || (over && since > 45 && i.pressed(BEGIN)))
+        let title = over && since > 45 && i.pressed(SWITCH)
+        if again || title {
+            let next = begins(g.seed, g.detail, g.run + 1, g.car)
+            next.state = if title { kit.State.Menu } else { kit.State.Playing }
             next.best = g.best
+            next.held = i.now.held
             next.show.taken_over(g.show)
-            if retry { next.total = g.total ; next.falls = g.falls } else { next.show.day = 0.0 }
+            // the camera is already behind the car, it doesn't have to come from the title
+            if !title { next.show.began = next.show.clock - 200 }
             g = next
             look(mut g)
             heard(g, mut s)
             return
         }
-        g.held = i.now.held
-        if !g.begun && i.now.held != 0 {
-            g.begun = true
-            g.state = .Playing
-            g.show.began = g.show.clock
+        if g.state == .Menu {
+            if i.pressed(SWITCH) {
+                g.car = 1 - g.car
+                g.show.switched = g.show.clock
+            } else if i.now.held != 0 {
+                g.state = .Playing
+                g.show.began = g.show.clock
+            }
         }
-        if g.state == .Playing { play(mut g, i) }
+        g.held = i.now.held
+        if g.state != .Menu { drive(mut g, i) }
         look(mut g)
         heard(g, mut s)
     }
 
     fn state(g: Self) -> kit.State { g.state }
     fn numbers(g: Self, mut n: kit.Numbers) {
-        n.place("hero", g.hero.at)
-        n.count("round", g.round.to_i64() + 1)
-        n.count("score", g.score.to_i64())
-        n.count("remaining", (PADS - g.score).to_i64())
-        n.number("seconds", (limit(g.round) - g.ticks).to_f32() * kit.STEP)
-        let all = beams(g.round, g.ticks)
-        n.number("beam.z", all[0].middle.z)
-        n.number("beam.x", if all.len() > 1 { all[1].middle.x } else { 0.0 })
-        n.count("falls", g.falls.to_i64())
-        n.flag("resting", g.rest > 0)
-        n.flag("struck", g.struck)
-        n.flag("grounded", g.hero.on_ground())
+        n.number("distance", g.d)
+        n.number("speed", g.speed)
+        n.number("nitro", g.nitro)
+        n.count("crashes", g.crashes.to_i64())
+        n.count("tier", tier_of(g.d).to_i64() + 1)
+        n.count("ghost", g.ghost.to_i64())
+        n.number("x", g.x)
+        n.count("lane", nearest_lane(g.x).to_i64())
+        n.count("near_misses", g.near.to_i64())
+        n.count("boosts", g.boosts.to_i64())
+        n.number("surge", g.surge)
+        n.count("car", g.car.to_i64())
+        n.word("car_name", if g.car == 0 { "coupe" } else { "hyper" })
+        n.number("seconds", g.ticks.to_f32() * kit.STEP)
+        n.count("run", g.run.to_i64())
+        n.count("rows", g.track.rows.len().to_i64())
+        n.count("cars", g.track.riders.len().to_i64())
+        n.count("pads", g.track.pads.len().to_i64())
+        n.flag("traffic_paths_ok", g.paths_ok)
+        n.flag("burning", g.burning)
     }
 
-    /// Tries out what a few ways of holding the keys lead to, and takes the one that comes nearest to the pad alive.
+    /// Drives a simple race: takes the lane that leaves a way through all the cars ahead (worked out from the rows),
+    /// prefers the lane with a pad, skims the cars beside it now and then for a near miss, and uses the nitro when the
+    /// road ahead is empty.
     fn auto(g: Self) -> Option<kit.Moves> {
-        if (g.state != .Playing && g.begun) || g.rest > 0 { return .Some(kit.Moves {}) }
-        let goal = pad(g.round, g.score)
-        let d = goal.minus(g.hero.at)
-        let to: u32 = 0
-        if d.x.abs() > 0.3 { to |= kit.holding([if d.x < 0.0 { LEFT } else { RIGHT }]) }
-        if d.z.abs() > 0.3 { to |= kit.holding([if d.z < 0.0 { AHEAD } else { BACK }]) }
-        let jump = kit.holding([JUMP])
-        let ways: Vec<u32> = [to, to | jump, 0, jump]
-        for one in [LEFT, RIGHT, AHEAD, BACK] { ways.push(kit.holding([one])) ; ways.push(kit.holding([one, JUMP])) }
-        let best = to
-        let least: f32 = 1.0e9
-        for held in ways {
-            let trial = g.clone()
-            trial.begun = true
-            trial.state = .Playing
-            let before = g.held
-            let cost: f32 = if held & jump != 0 { 0.4 } else { 0.0 }
-            for n in 0..46u32 {
-                play(mut trial, kit.Input { now: kit.Moves { held }, before })
-                before = held
-                if trial.score != g.score || trial.rest > 0 || trial.state == .Won { cost -= 60.0 - n.to_f32() ; break }
-                if trial.state == .Lost { cost += 1000.0 - n.to_f32() ; break }
-            }
-            cost += goal.minus(trial.hero.at).level().length()
-            if cost < least { least = cost ; best = held }
-        }
-        .Some(kit.Moves { held: best })
+        // every third seed it drives the hyper, so that the plays win with both cars
+        if g.state == .Menu { return .Some(kit.Moves { held: kit.holding([if g.seed % 3 == 2 && g.car == 0 { SWITCH } else { BEGIN }]) }) }
+        if g.state != .Playing { return .Some(kit.Moves {}) }
+        let (aim, gap) = aim_of(g)
+        // where it would stop if it let go now
+        let stop = g.x + g.vx * g.vx.abs() / (2.0 * lat_rate_of(g.car) * 1.25)
+        let err = aim - stop
+        let held: u32 = 0
+        if err > 0.12 { held |= kit.holding([RIGHT]) } else if err < -0.12 { held |= kit.holding([LEFT]) }
+        if g.nitro > 40.0 && tier_of(g.d) < 3 && gap > 55.0 { held |= kit.holding([NITRO]) }
+        .Some(kit.Moves { held })
     }
 
     fn draw(g: Self, mut p: kit.Picture) {
         p.camera = g.show.camera(p.between, p.calm)
         p.time = (g.show.clock.to_f32() - 1.0 + p.between) * kit.STEP
-        court(mut p, g)
-        runner(mut p, g)
+        scene(mut p, g)
         hud(mut p.words, g)
     }
 }
 
-/// One step of a round, or of the rest before the next, in which nobody can walk ahead to the first pad.
-fn play(mut g: Play, i: kit.Input) {
-    let (airborne, before, free) = (!g.hero.on_ground(), g.hero.at, g.rest == 0)
-    let wish = if free { kit.wish(i.axis(LEFT, RIGHT), i.axis(BACK, AHEAD), 0.0) } else { kit.Vec3 {} }
-    g.hero.step(wish, free && i.pressed(JUMP), free && i.holds(JUMP), g.room)
-    if airborne && g.hero.on_ground() { g.show.landed = g.show.clock }
-    if g.rest > 0 {
-        g.rest -= 1
-        return
+/// Where across the road the automatic driver wants to be, and how far the next row of cars is.
+fn aim_of(g: Play) -> (f32, f32) {
+    let rows = g.track.rows.clone()
+    let cur = nearest_lane(g.x)
+    let k: u64 = 0
+    while k < rows.len() && rows[k].d + 4.7 <= g.d { k += 1 }
+    if k >= rows.len() { return (lane_x(cur), 1000.0) }
+    let live = live_lanes(rows.clone())
+    // lanes of this row from which the arch can be reached, and that are not more than one lane away
+    let options = live[k]
+    if (options & spread(bit(cur))) != 0 { options = options & spread(bit(cur)) }
+    let pick = cur
+    let near: f32 = 1000.0
+    for lane in 0..LANES { if (options & bit(lane)) != 0 && (lane_x(lane) - g.x).abs() < near { near = (lane_x(lane) - g.x).abs() ; pick = lane } }
+    // a pad in this row, in a lane that is open: it takes it
+    let pad = false
+    for n in 0..g.track.pads.len() {
+        let one = g.track.pads[n]
+        if one.d == rows[k].d && (g.pads_got & bit(n.to_u32())) == 0 && (options & bit(one.lane)) != 0 { pick = one.lane ; pad = true }
     }
-    g.ticks += 1
-    g.total += 1
-    let (all, last) = (beams(g.round, g.ticks), beams(g.round, g.ticks - 1))
-    for n in 0..all.len() {
-        if all[n].touches(g.hero.body()) { g.struck = true }
-        // only for the picture: has it just gone by under the feet?
-        let feet = g.hero.at
-        let (now, was) = if n != 1 { (all[n].middle.z - feet.z, last[n].middle.z - before.z) } else { (all[n].middle.x - feet.x, last[n].middle.x - before.x) }
-        if airborne && now * was <= 0.0 {
-            g.show.cleared = g.show.clock
-            g.show.which = n.to_u32()
-            g.show.over = if n != 1 { kit.vec3(feet.x, 0.33, all[n].middle.z) } else { kit.vec3(all[n].middle.x, 0.33, feet.z) }
-        }
+    let aim = lane_x(pick)
+    // skim the car beside, for the nitro
+    if !pad && tier_of(g.d) < 4 && g.nitro < 95.0 && rows[k].d > g.d {
+        let left_shut = pick > 0 && (rows[k].free & bit(pick - 1)) == 0
+        let right_shut = pick + 1 < LANES && (rows[k].free & bit(pick + 1)) == 0
+        if left_shut { aim -= 0.7 } else if right_shut { aim += 0.7 }
     }
-    if g.struck {
-        ends(mut g, .Lost)
-        return
-    }
-    if g.hero.on_ground() && kit.cylinder(pad(g.round, g.score), 1.0, 0.04).holds(g.hero.at) {
-        g.show.lit[order(g.round, g.score).to_u64()] = g.show.clock
-        g.score += 1
-    }
-    if g.score == PADS {
-        if g.round + 1 == ROUNDS { ends(mut g, .Won) } else {
-            // the counts of the next round stand there at once
-            g.show.stopped = g.ticks
-            g.round += 1
-            g.rest = REST
-            g.ticks = 0
-            g.score = 0
-        }
-    } else if g.ticks >= limit(g.round) { ends(mut g, .Lost) }
+    (aim, rows[k].d - g.d)
 }
+
+/// One step of the road, or of the car coasting after the end.
+fn drive(mut g: Play, i: kit.Input) {
+    let playing = g.state == .Playing
+    let prev = g.d
+    let steer = if playing { i.axis(LEFT, RIGHT) } else { 0.0 }
+    let braking = playing && i.holds(BRAKE)
+    g.burning = playing && i.holds(NITRO) && g.nitro > 0.0
+    if playing { g.ticks += 1 }
+    if g.ghost > 0 { g.ghost -= 1 }
+    if g.stun > 0 { g.stun -= 1 }
+    g.surge = (g.surge - kit.STEP).max(0.0)
+
+    // across the road: it follows the keys smoothly, and after a knock it doesn't at once
+    let want = steer * lat_max_of(g.car) * if braking { 1.12f32 } else { 1.0 }
+    let grip = if g.stun > 0 { 0.3f32 } else if steer == 0.0 { 1.25 } else { 1.0 }
+    g.vx = approach(g.vx, want, lat_rate_of(g.car) * grip * kit.STEP)
+    g.x += g.vx * kit.STEP
+    if g.x.abs() > EDGE_X {
+        let side = sign_of(g.x)
+        g.x = side * EDGE_X
+        g.vx = -side * 7.0
+        if playing && g.ghost == 0 { crash(mut g, -side) }
+    }
+
+    // along it: the cruise of the tier, and what the keys, the nitro and a shockwave add
+    let top = cruise_of(tier_of(g.d)) * scale_of(g.car) * if braking { 0.62f32 } else { 1.0 }
+    let goal = if playing { top + (if g.burning { push_of(g.car) } else { 0.0 }) + SURGE_PUSH * g.surge } else { 0.0 }
+    let up = 11.0 + (if g.burning { 9.0f32 } else { 0.0 }) + 40.0 * g.surge
+    let down = if braking { 28.0f32 } else if playing { 14.0 } else { 16.0 }
+    g.speed = approach(g.speed, goal, (if goal > g.speed { up } else { down }) * kit.STEP)
+    if g.burning { g.nitro = (g.nitro - drain_of(g.car)).max(0.0) }
+    g.d += g.speed * kit.STEP
+    if !playing { return }
+
+    // the pads: the one that was crossed in this step
+    while g.next_pad < g.track.pads.len() && g.track.pads[g.next_pad].d <= g.d {
+        let pad = g.track.pads[g.next_pad]
+        if (g.x - lane_x(pad.lane)).abs() < PAD_HW {
+            g.pads_got |= bit(g.next_pad.to_u32())
+            g.nitro = (g.nitro + PAD_NITRO).min(NITRO_MAX)
+            g.surge = 1.0
+            g.boosts += 1
+            g.show.boosted = g.show.clock
+            g.show.boost_at = kit.vec3(g.x, 0.0, -pad.d)
+        }
+        g.next_pad += 1
+    }
+
+    // the cars: touched ones crash it, and those that were passed close by count as near misses
+    let n = g.track.riders.len()
+    while g.scan < n && g.track.riders[g.scan].d + 6.0 < g.d { g.scan += 1 }
+    let k = g.scan
+    while k < n && g.track.riders[k].d < g.d + 6.0 {
+        let r = g.track.riders[k]
+        let off = g.x - lane_x(r.lane)
+        if g.ghost == 0 && off.abs() < PLAYER_HW + rider_half_w(r.kind) && (g.d - r.d).abs() < PLAYER_HL + rider_half_l(r.kind) {
+            crash(mut g, sign_of(if off == 0.0 { -g.x } else { off }))
+            if g.state != .Playing { return }
+        }
+        k += 1
+    }
+    while g.passed < n && g.track.riders[g.passed].d <= g.d {
+        let r = g.track.riders[g.passed]
+        let off = g.x - lane_x(r.lane)
+        let gap = off.abs() - PLAYER_HW - rider_half_w(r.kind)
+        if g.ghost == 0 && gap >= 0.0 && gap < NEAR_GAP {
+            g.near += 1
+            g.nitro = (g.nitro + near_of(g.car)).min(NITRO_MAX)
+            g.show.near = g.show.clock
+            g.show.near_at = kit.vec3(lane_x(r.lane), 0.0, -r.d)
+            g.show.near_side = -sign_of(off)
+        }
+        g.passed += 1
+    }
+    if g.d >= FINISH { ends(mut g, .Won) }
+}
+
+/// Hit something: one more crash, a knock away from it, and two seconds in which nothing hits.
+fn crash(mut g: Play, away: f32) {
+    g.crashes += 1
+    g.ghost = GHOST
+    g.stun = STUN
+    g.speed = g.speed * 0.55
+    g.vx = away * 9.0
+    g.show.crashed = g.show.clock
+    g.show.crash_at = kit.vec3(g.x - away * PLAYER_HW, 0.5, -g.d)
+    if g.crashes >= MAX_CRASHES { ends(mut g, .Lost) }
+}
+
 fn ends(mut g: Play, how: kit.State) {
     g.state = how
-    if how == .Lost { g.falls += 1 } else if g.best == 0 || g.total < g.best { g.best = g.total }
+    g.burning = false
+    if how == .Won && (g.best == 0 || g.ticks < g.best) { g.best = g.ticks }
     g.show.ended = g.show.clock
 }

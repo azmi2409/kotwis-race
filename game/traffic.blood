@@ -1,0 +1,121 @@
+/// The road and its traffic. A track is made once from a seed by `track_of`: rows of cars across four lanes, and boost pads.
+/// Every row keeps one lane free, and the free lane of the next row is never more than one lane away, so there is always
+/// a way from the start to the arch. `winnable` checks that again from the finished rows alone, without the lane that the
+/// maker had in mind, and the unit tests and the play `win` use it.
+namespace game
+
+const LANES: u32 = 4
+/// Lane width and half the road, metres. Lane 0 is the left one.
+const LANE_W: f32 = 3.6
+const ROAD_HALF: f32 = 7.2
+/// The arch, and the length of one tier of speed.
+const FINISH: f32 = 2500.0
+const TIER_LEN: f32 = 500.0
+const TIERS: u32 = 5
+const FIRST_ROW: f32 = 140.0
+const LAST_ROW: f32 = 2420.0
+/// Each lane is a bit: 1 is lane 0, 8 is lane 3.
+const ALL: u32 = 15
+
+fn lane_x(l: u32) -> f32 { (l.to_f32() - 1.5) * LANE_W }
+/// 0 to 4, by the distance.
+fn tier_of(d: f32) -> u32 { std.num.min((d / TIER_LEN).max(0.0).to_u32(), TIERS - 1) }
+/// Metres between two rows: wide at first, and shorter with each tier, but never so short that one lane can't be changed.
+fn gap_of(tier: u32) -> f32 { [60.0f32, 56.0, 52.0, 48.0, 44.0][tier.to_u64()] }
+/// How likely each lane beside the free one is to hold a car.
+fn fill_of(tier: u32) -> f32 { [0.30f32, 0.42, 0.52, 0.58, 0.64][tier.to_u64()] }
+/// Sedan, SUV, van: half width and half length of what can be hit, metres.
+fn rider_half_w(kind: u32) -> f32 { [0.92f32, 1.0, 1.02][std.num.min(kind, 2).to_u64()] }
+fn rider_half_l(kind: u32) -> f32 { [2.36f32, 2.42, 2.62][std.num.min(kind, 2).to_u64()] }
+
+@derive(Copy, Eq, Show)
+struct Rider { d: f32, lane: u32, kind: u32 }
+/// One row of traffic: how far, and which lanes have no car (a bit each).
+@derive(Copy, Eq, Show)
+struct Row { d: f32, free: u32 }
+/// A boost pad lies in a lane, across from a row.
+@derive(Copy, Eq, Show)
+struct Pad { d: f32, lane: u32 }
+struct Track { riders: Vec<Rider>, rows: Vec<Row>, pads: Vec<Pad> }
+
+fn bit(lane: u32) -> u32 { 1u32 << lane }
+/// The lanes that a car in these lanes can be in a moment later: the same and the two beside.
+fn spread(m: u32) -> u32 { ((m | (m << 1u32)) | (m >> 1u32)) & ALL }
+
+fn track_of(seed: u64) -> Track {
+    let r = kit.dice(seed, "traffic")
+    let t = Track { riders: [], rows: [], pads: [] }
+    let d = FIRST_ROW
+    let path: u32 = 1 + r.below(2).to_u32()
+    // pads: every 250 to 400 metres
+    let next_pad: f32 = 220.0 + r.range_f32(0.0, 80.0)
+    while d <= LAST_ROW {
+        let tier = tier_of(d)
+        // the free lane that is kept moves by one lane at most
+        let roll = r.unit_f32()
+        if roll < 0.30 && path > 0 { path -= 1 } else if roll > 0.70 && path + 1 < LANES { path += 1 }
+        let free = bit(path)
+        for lane in 0..LANES {
+            let hold = r.unit_f32() < fill_of(tier)
+            let kind = r.below(3).to_u32()
+            if lane == path { continue }
+            if hold { t.riders.push(Rider { d, lane, kind }) } else { free |= bit(lane) }
+        }
+        t.rows.push(Row { d, free })
+        if d >= next_pad {
+            t.pads.push(Pad { d, lane: path })
+            next_pad += 250.0 + r.range_f32(0.0, 150.0)
+        }
+        d += gap_of(tier) + r.range_f32(0.0, 10.0)
+    }
+    t
+}
+
+/// The lanes at each row from which the arch can still be reached, counting from the back.
+fn live_lanes(rows: Vec<Row>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for _ in 0..rows.len() { out.push(0) }
+    let next = ALL
+    for j in 0..rows.len() {
+        let k = rows.len() - 1 - j
+        out[k] = rows[k].free & spread(next)
+        next = out[k]
+    }
+    out
+}
+/// The lanes at each row that can be reached from the start, where every lane is open.
+fn reached_lanes(rows: Vec<Row>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let before = ALL
+    for row in rows {
+        before = row.free & spread(before)
+        out.push(before)
+    }
+    out
+}
+/// What the rows say is free, worked out again from the cars alone.
+fn free_of(t: Track, row: u64) -> u32 {
+    let free = ALL
+    for r in t.riders { if r.d == t.rows[row].d { free = free & (ALL ^ bit(r.lane)) } }
+    free
+}
+/// Whether the cars leave a way from the start to the arch, one lane or none at a time, with every row.
+fn winnable(t: Track) -> bool {
+    if t.rows.len() == 0 { return false }
+    for k in 0..t.rows.len() { if free_of(t, k) != t.rows[k].free { return false } }
+    let live = live_lanes(t.rows.clone())
+    live[0] != 0
+}
+/// Whether each pad lies in a lane of a way through (reachable from the start and able to reach the arch).
+fn pads_on_path(t: Track) -> bool {
+    let live = live_lanes(t.rows.clone())
+    let fore = reached_lanes(t.rows.clone())
+    for pad in t.pads {
+        let found = false
+        for k in 0..t.rows.len() {
+            if t.rows[k].d == pad.d && ((live[k] & fore[k]) & bit(pad.lane)) != 0 { found = true }
+        }
+        if !found { return false }
+    }
+    true
+}

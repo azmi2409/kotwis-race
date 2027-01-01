@@ -1,0 +1,260 @@
+namespace game
+
+/// A game on the road: the first key has been pressed and it has run for `steps` steps with `held` pressed.
+priv fn ran(steps: u32, held: u32) -> kit.Run<Play> {
+    let r = kit.run<Play>(7, 0)
+    for _ in 0..steps { r.step(kit.Moves { held }) }
+    r
+}
+/// The same, but the cars are these and the car is in this place.
+priv fn placed(riders: Vec<Rider>, pads: Vec<Pad>, d: f32, x: f32) -> kit.Run<Play> {
+    let r = ran(1, kit.holding([BEGIN]))
+    r.game.track.riders = riders.clone()
+    r.game.track.pads = pads.clone()
+    r.game.d = d
+    r.game.x = x
+    r.game.vx = 0.0
+    r.game.scan = 0
+    r.game.passed = 0
+    r.game.next_pad = 0
+    r
+}
+/// In how many of the seeds from `first` on, `count` of them, something does not hold.
+priv fn no_way(first: u64, count: u64) -> u64 {
+    let bad: u64 = 0
+    for s in first..first + count { if !winnable(track_of(s)) { bad += 1 } }
+    bad
+}
+
+test "the traffic leaves a way to the arch, whatever the seed" {
+    assert no_way(0, 400) == 0
+}
+
+test "a pad always lies in a lane of a way through" {
+    let bad: u64 = 0
+    for s in 0..400u64 { if !pads_on_path(track_of(s)) { bad += 1 } }
+    assert bad == 0
+}
+
+test "every row keeps a lane without a car, and there are rows and pads to drive over" {
+    let empty: u64 = 0
+    let thin: u64 = 0
+    let sparse: u64 = 0
+    for s in 0..200u64 {
+        let t = track_of(s)
+        for row in t.rows { if row.free == 0 { empty += 1 } }
+        if t.rows.len() < 35 { thin += 1 }
+        if t.pads.len() < 5 { sparse += 1 }
+    }
+    assert empty == 0
+    assert thin == 0
+    assert sparse == 0
+}
+
+test "the check is not empty: rows without a free lane, or a free lane two lanes away, are not a way" {
+    let shut = Track { riders: [], rows: [Row { d: 100.0, free: 15 }, Row { d: 150.0, free: 0 }], pads: [] }
+    assert !winnable(shut)
+    let jump = Track { riders: [], rows: [Row { d: 100.0, free: 1 }, Row { d: 150.0, free: 8 }], pads: [] }
+    assert live_lanes(jump.rows.clone())[0] == 0
+    let step = Track { riders: [], rows: [Row { d: 100.0, free: 1 }, Row { d: 150.0, free: 2 }, Row { d: 200.0, free: 4 }], pads: [] }
+    assert live_lanes(step.rows.clone())[0] == 1
+    let lost_pad = Track { riders: [], rows: [Row { d: 100.0, free: 3 }], pads: [Pad { d: 100.0, lane: 2 }] }
+    assert !pads_on_path(lost_pad)
+}
+
+test "the rows say what the cars say" {
+    let bad: u64 = 0
+    for s in 0..100u64 {
+        let t = track_of(s)
+        for k in 0..t.rows.len() { if free_of(t.clone(), k) != t.rows[k].free { bad += 1 } }
+    }
+    assert bad == 0
+}
+
+test "rows are far enough apart to change a lane, and the pads are 250 to 400 metres apart" {
+    let closest: f32 = 1000.0
+    let near_pads: f32 = 1000.0
+    let far_pads: f32 = 0.0
+    for s in 0..100u64 {
+        let t = track_of(s)
+        for k in 1..t.rows.len() { closest = closest.min(t.rows[k].d - t.rows[k - 1].d) }
+        for k in 1..t.pads.len() {
+            near_pads = near_pads.min(t.pads[k].d - t.pads[k - 1].d)
+            far_pads = far_pads.max(t.pads[k].d - t.pads[k - 1].d)
+        }
+    }
+    assert closest >= 44.0
+    assert near_pads >= 240.0
+    assert far_pads <= 420.0
+}
+
+test "the same seed makes the same road, another seed another" {
+    assert track_of(5).riders == track_of(5).riders
+    assert track_of(5).riders != track_of(6).riders
+}
+
+test "the speed climbs with each tier of 500 metres and never falls" {
+    assert tier_of(0.0) == 0 && tier_of(499.9) == 0 && tier_of(500.0) == 1 && tier_of(2499.0) == 4 && tier_of(9999.0) == 4
+    for t in 1..TIERS { assert cruise_of(t) > cruise_of(t - 1) }
+    let before: f32 = 0.0
+    let falls: u32 = 0
+    for m in 0..2500u32 {
+        let c = cruise_of(tier_of(m.to_f32()))
+        if c < before { falls += 1 }
+        before = c
+    }
+    assert falls == 0
+}
+
+test "the hyper is faster and has more push, the coupe turns quicker" {
+    assert scale_of(1) > scale_of(0) && push_of(1) > push_of(0)
+    assert lat_max_of(0) > lat_max_of(1) && lat_rate_of(0) > lat_rate_of(1)
+}
+
+test "the cruise of a tier is reached smoothly, not at once" {
+    let r = placed([], [], 499.0, lane_x(2))
+    r.game.speed = cruise_of(0)
+    let jump: f32 = 0.0
+    let last = r.game.speed
+    for _ in 0..240u32 {
+        r.step(kit.Moves {})
+        jump = jump.max((r.game.speed - last).abs())
+        last = r.game.speed
+    }
+    assert r.game.speed >= cruise_of(1) - 0.5
+    assert jump <= 0.25
+}
+
+test "nothing happens on the title, and a key begins at once" {
+    let r = kit.run<Play>(7, 0)
+    for _ in 0..200u32 { r.step(kit.Moves {}) }
+    assert r.game.state == .Menu && r.game.d == 0.0
+    r.step(kit.Moves { held: kit.holding([LEFT]) })
+    assert r.game.state == .Playing && r.game.ticks == 1
+}
+
+test "Space on the title chooses the other car, and does not begin" {
+    let r = kit.run<Play>(7, 0)
+    r.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert r.game.car == 1 && r.game.state == .Menu
+    r.step(kit.Moves {})
+    r.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert r.game.car == 0 && r.game.state == .Menu
+}
+
+test "a car in the lane is a crash, the knock pushes it aside and cuts the speed" {
+    let r = placed([Rider { d: 90.0, lane: 2, kind: 0 }], [], 60.0, lane_x(2))
+    r.game.speed = 30.0
+    while r.game.crashes == 0 && r.game.d < 100.0 { r.step(kit.Moves {}) }
+    assert r.game.crashes == 1
+    assert r.game.speed < 20.0
+    assert r.game.vx.abs() > 5.0
+    assert r.game.ghost == GHOST
+}
+
+test "three crashes lose" {
+    let r = ran(1, kit.holding([RIGHT]))
+    while r.game.state == .Playing && r.game.ticks < 3000 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    assert r.game.crashes == MAX_CRASHES
+    assert r.game.state == .Lost
+}
+
+test "two crashes do not lose" {
+    let r = ran(1, kit.holding([RIGHT]))
+    while r.game.crashes < 2 && r.game.ticks < 3000 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    assert r.game.crashes == 2
+    assert r.game.state == .Playing
+}
+
+test "while a ghost, the same wall or car can not be counted again" {
+    let r = ran(1, kit.holding([RIGHT]))
+    while r.game.crashes == 0 && r.game.ticks < 3000 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    assert r.game.crashes == 1
+    // the car is pushed back into the wall for a hundred steps and it still counts once
+    for _ in 0..100u32 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    assert r.game.crashes == 1
+    assert r.game.ghost > 0
+}
+
+test "a car that is passed close by, and not touched, is a near miss and fills the nitro" {
+    let r = placed([Rider { d: 90.0, lane: 1, kind: 0 }], [], 70.0, lane_x(1) + 2.4)
+    r.game.nitro = 10.0
+    while r.game.d < 95.0 { r.step(kit.Moves {}) }
+    assert r.game.crashes == 0
+    assert r.game.near == 1
+    assert r.game.nitro >= 10.0 + near_of(0) - 0.1
+}
+
+test "a car passed in the next lane is no near miss" {
+    let r = placed([Rider { d: 90.0, lane: 0, kind: 0 }], [], 70.0, lane_x(2))
+    while r.game.d < 95.0 { r.step(kit.Moves {}) }
+    assert r.game.near == 0 && r.game.crashes == 0
+}
+
+test "a pad in the lane fills the nitro and starts a shockwave; a pad in another lane does nothing" {
+    let r = placed([], [Pad { d: 90.0, lane: 2 }], 70.0, lane_x(2))
+    r.game.nitro = 20.0
+    while r.game.d < 92.0 { r.step(kit.Moves {}) }
+    assert r.game.boosts == 1 && r.game.surge > 0.9
+    assert r.game.nitro >= 20.0 + PAD_NITRO - 0.1
+    let other = placed([], [Pad { d: 90.0, lane: 0 }], 70.0, lane_x(2))
+    while other.game.d < 92.0 { other.step(kit.Moves {}) }
+    assert other.game.boosts == 0
+}
+
+test "the shockwave is a burst of speed that fades" {
+    let r = placed([], [Pad { d: 90.0, lane: 2 }], 70.0, lane_x(2))
+    let top: f32 = 0.0
+    while r.game.d < 92.0 { r.step(kit.Moves {}) }
+    for _ in 0..30u32 { r.step(kit.Moves {}) ; top = top.max(r.game.speed) }
+    assert top > cruise_of(0) + 3.0
+    for _ in 0..200u32 { r.step(kit.Moves {}) }
+    assert r.game.speed < cruise_of(0) + 0.5
+}
+
+test "the nitro burns while held, adds speed, and stops when the gauge is empty" {
+    let r = ran(1, kit.holding([NITRO]))
+    let before = r.game.nitro
+    for _ in 0..30u32 { r.step(kit.Moves { held: kit.holding([NITRO]) }) }
+    assert r.game.nitro < before && r.game.burning
+    r.game.nitro = 0.0
+    r.step(kit.Moves { held: kit.holding([NITRO]) })
+    assert !r.game.burning
+}
+
+test "the arch is the end: at 2500 metres it is won, and the car coasts on" {
+    let r = placed([], [], FINISH - 1.0, lane_x(2))
+    r.game.speed = 40.0
+    for _ in 0..10u32 { r.step(kit.Moves {}) }
+    assert r.game.state == .Won
+    let at = r.game.d
+    for _ in 0..30u32 { r.step(kit.Moves {}) }
+    assert r.game.d > at && r.game.crashes == 0
+}
+
+test "R is a new run at any time, with all of it at the start again and the same car" {
+    let r = ran(1, kit.holding([RIGHT]))
+    while r.game.state == .Playing && r.game.ticks < 3000 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    assert r.game.state == .Lost
+    r.step(kit.Moves {})
+    r.step(kit.Moves { held: kit.holding([RESTART]) })
+    assert r.game.state == .Playing && r.game.run == 1
+    assert r.game.crashes == 0 && r.game.ghost == 0 && r.game.near == 0 && r.game.boosts == 0
+    assert r.game.d < 1.0 && r.game.nitro == START_NITRO && r.game.ticks == 0
+    assert (r.game.x - lane_x(2)).abs() < 0.01
+    // in the middle of a run too
+    for _ in 0..100u32 { r.step(kit.Moves {}) }
+    r.step(kit.Moves { held: kit.holding([RESTART]) })
+    assert r.game.run == 2 && r.game.d < 1.0 && r.game.state == .Playing
+}
+
+test "the automatic driver wins, with either car" {
+    for seed in [1u64, 2, 3] {
+        let r = kit.run<Play>(seed, 0)
+        while r.game.state != .Won && r.steps < 6000 {
+            if r.game.auto() is .Some(m) { r.step(m) }
+        }
+        assert r.game.state == .Won
+        assert r.game.crashes == 0
+    }
+}

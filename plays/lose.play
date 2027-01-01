@@ -1,0 +1,11 @@
+# Steer into the barrier again and again: the third crash ends the run. The two seconds of ghost between them keep one
+# knock from counting twice.
+seed 3
+tap begin
+until state = lost within 40s hold right
+expect state = lost
+expect crashes = 3
+expect distance < 2500
+wait 2s
+expect state = lost
+expect sound.hit >= 2

@@ -1,0 +1,69 @@
+# Written by orc play --auto
+seed 7
+level medium
+hold begin 1
+hold nitro 37
+wait 442
+hold right 16
+wait 1
+hold right 1
+hold left 14
+wait 106
+hold nitro 4
+wait 123
+hold nitro 4
+wait 133
+hold nitro 4
+wait 133
+hold left+nitro 6
+hold nitro 12
+wait 113
+hold right 6
+wait 322
+hold left 17
+wait 304
+hold nitro 2
+wait 112
+hold nitro 6
+wait 196
+hold right 16
+wait 2
+hold right 1
+hold left 12
+wait 56
+hold nitro 3
+wait 186
+hold left+nitro 2
+hold left 15
+wait 81
+hold right 16
+wait 5
+hold right 1
+wait 57
+hold left 16
+wait 1
+hold left 1
+hold right 14
+wait 65
+hold nitro 1
+wait 97
+hold left 16
+wait 2
+hold left 1
+hold right 12
+wait 370
+hold left 16
+wait 4
+hold left 1
+wait 591
+hold right 17
+wait 370
+expect state = won
+wait 2s
+expect state = won
+expect distance >= 2500
+expect crashes < 3
+expect traffic_paths_ok = true
+expect boosts >= 3
+expect sound.boost >= 3
+expect tier = 5

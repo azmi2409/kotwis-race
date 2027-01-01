@@ -1,0 +1,16 @@
+# Hold the nitro: the gauge runs down and the car goes faster than the cruise of its tier (27 m/s). Let go and the speed
+# comes back; hold it until the gauge is empty and it has no more push.
+seed 1
+tap begin
+hold nitro 1s
+expect nitro < 40
+expect speed > 33
+expect burning = true
+wait 5s
+expect nitro > 20
+expect speed < 30
+expect burning = false
+hold nitro 3s
+expect nitro = 0
+expect burning = false
+expect speed < 30

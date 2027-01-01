@@ -1,1 +1,10 @@
-{}
+{
+  "plays/again.play": "ebd11f9e883b0e0a4b08fce58fa1b923b31a237b8b8d162c12e436edab5039bc",
+  "plays/lose.play": "20efc3a1a12feee33f0ed21b874c623d5a8fb5cad123b5bd08dbc006ef599878",
+  "plays/lose_traffic.play": "801b8875a8b9dbe8ad26509c74d71fa9b8412a202f47b84a2146ab2faa04a064",
+  "plays/nitro.play": "94d6d29535a0ec6b9b6f5f8190c49c24192500473459c5d305594e23b766a4b7",
+  "plays/win.play": "01313d98caad1dc19cbf33c73ab2d161a527569e8a97a1a1fb199da1e6b2b7ba",
+  "plays/win_hyper.play": "4a930244b39722a95bd4c7051bef35955389a17f9dd802d743f56d7136142cac",
+  "plays/win_seed12.play": "a3437a5da2e88a922ff4ad22b56b05ef55b28ceb9759e46ef1624c7314ab872f",
+  "plays/win_seed7.play": "51aaa9ab1cecce2f47d9c9e0621b26c87f3e43870b7d14d9ab9d62cbb67342dc"
+}

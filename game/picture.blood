@@ -1,293 +1,250 @@
-/// The court on the water, the pads and the beams. The numbers of the models are their places in `about`.
+/// The road, the city beside it, the cars and the light. The numbers of the models are their places in `about`:
+/// 0 supercar, 1 coupe, 2 sedan, 3 SUV, 4 van, 5 archway, 6 palm, 7 median planter, 8 ruko, 9 lamp, 10 mall, 11 sign.
 namespace game
 
-/// One of four, by the hour of the day, and what lies between.
-fn hour(day: f32, a: u32, b: u32, c: u32, d: u32) -> kit.Color {
-    if day < 1.0 { kit.rgb(a).mix(kit.rgb(b), day) } else if day < 2.0 { kit.rgb(b).mix(kit.rgb(c), day - 1.0) } else { kit.rgb(c).mix(kit.rgb(d), day - 2.0) }
-}
-fn hours(day: f32, a: f32, b: f32, c: f32, d: f32) -> f32 { if day < 1.0 { between(a, b, day) } else if day < 2.0 { between(b, c, day - 1.0) } else { between(c, d, (day - 2.0).min(1.0)) } }
-fn model(n: u32, at: kit.Vec3, yaw: f32) -> kit.Thing { kit.Thing { shape: .Model(n), at, turn: about_y(yaw) } }
-/// What lies flat throws no shadow that anybody could see, and leaving it out is quicker.
-fn flat(n: u32, at: kit.Vec3) -> kit.Thing { kit.Thing { shape: .Model(n), at, casts: false } }
+const MODEL_ARCH: u32 = 5
+const MODEL_PALM: u32 = 6
+const MODEL_MEDIAN: u32 = 7
+const MODEL_RUKO: u32 = 8
+const MODEL_LAMP: u32 = 9
+const MODEL_MALL: u32 = 10
+const MODEL_SIGN: u32 = 11
+
+const ASPHALT: u32 = 0x2A2C31
+const PAVING: u32 = 0x8E8A84
+const CYAN: u32 = 0x2FF5E0
+/// How far ahead the cars, the city and the pads are drawn, and how far back.
+const SEE_CARS: f32 = 230.0
+const SEE_CITY: f32 = 120.0
+const SEE_BACK: f32 = 24.0
+
 fn evenly(k: f32) -> kit.Vec3 { kit.vec3(k, k, k) }
+fn model(n: u32, at: kit.Vec3, turn: kit.Turn) -> kit.Thing { kit.Thing { shape: .Model(n), at, turn } }
+/// A flat slab that lies on the road: no shadow, nothing to receive one.
+fn slab(at: kit.Vec3, size: kit.Vec3, color: u32, glow: f32) -> kit.Thing {
+    kit.Thing { shape: .Box, at, size, color: kit.rgb(color), glow, casts: false, rough: 0.85 }
+}
+/// A number that looks random and is the same every time, 0 to 1.
+fn noise(c: f32) -> f32 { let v = (c * 12.9898).sin() * 43758.547 ; v - v.floor() }
 
-const SEA: f32 = -2.1
-const AMBER: u32 = 0xFFB02E
-const MINT: u32 = 0x2FF5C4
-const HEAT: u32 = 0xFF3A0C
-
-fn court(mut p: kit.Picture, g: Play) {
-    let day = g.show.day
-    // the sun fades to nothing by half past dusk, and only then the moon takes its place: nobody sees the shadows turn
-    let moon = day > 2.5
-    p.sun = if moon { kit.vec3(0.46, 0.66, 0.40) } else { kit.vec3(hours(day, -0.62, -0.80, -0.93, -0.96), hours(day, 0.70, 0.50, 0.30, 0.10), hours(day, 0.44, 0.30, 0.10, 0.05)) }
-    let dark = kit.rgb(0x000000)
-    p.sun_color = if moon { dark.mix(kit.rgb(0x6C8AD2), (day - 2.5) * 2.0) } else if day > 2.0 { kit.rgb(0xFFA45E).mix(dark, (day - 2.0) * 2.0) } else { hour(day, 0xFFE9C6, 0xFFD898, 0xFFA45E, 0xFFA45E) }
-    p.sky = hour(day, 0x306CBC, 0x3578B8, 0x35509A, 0x070E26)
-    p.horizon = hour(day, 0xB8D2E2, 0xEBDDBE, 0xFFB585, 0x1C2F58)
-    p.shade = hours(day, 0.37, 0.37, 0.42, 0.34)
-    p.haze = 250.0
-    p.stars = soft(2.45, 3.0, day) * 0.8
-    p.clouds = 0.36
-    p.exposure = hours(day, 1.32, 1.36, 1.42, 1.12)
-    p.sea = .Some(kit.Sea { level: SEA, color: hour(day, 0x06708C, 0x0A6480, 0x1A4570, 0x0A2242), waves: 0.34, clear: 3.6 })
-
-    let here = kit.Vec3 {}
-    p.add(model(1, here, 0.0))
-    for n in [0u32, 2, 19] { p.add(flat(n, here)) }
-    pads(mut p, g)
-    rays(mut p, g)
-    beyond(mut p, g)
-    p.motes(g.seed, "pollen", kit.vec3(0.0, 2.0, 0.0), kit.vec3(20.0, 5.0, 18.0), if g.detail == 0 { 20 } else { 70 }, kit.rgb(0xFFE3A0), 1.5)
+fn scene(mut p: kit.Picture, g: Play) {
+    let now = g.show.was.mix(g.show.now, p.between)
+    let cd = now.d
+    sky(mut p, g)
+    road(mut p, cd)
+    city(mut p, g, cd)
+    gates(mut p, g, cd)
+    pads(mut p, g, cd)
+    traffic(mut p, g, cd)
+    hero(mut p, g, now)
+    if g.state != .Menu { streaks(mut p, g, now) }
 }
 
-/// Whether the pad in a corner is lit now, and whether it is the next.
-fn stands(g: Play, c: u32) -> (bool, bool) {
-    if g.state == .Won || g.rest > CHARGE { return (true, false) }
-    if g.rest > 0 || !g.begun { return (false, false) }
-    for k in 0..g.score { if order(g.round, k) == c { return (true, false) } }
-    (false, g.score < PADS && order(g.round, g.score) == c && g.state == .Playing)
+/// A low golden sun behind the player's shoulder, long warm light on a damp road, and a soft haze at the end of it.
+fn sky(mut p: kit.Picture, g: Play) {
+    p.sun = kit.vec3(0.74, 0.50, 0.46)
+    p.sun_color = kit.rgb(0xFFDCA8)
+    p.sky = kit.rgb(0x3E669C)
+    p.horizon = kit.rgb(0xD9C4AC)
+    p.shade = 0.45
+    p.vivid = 1.0
+    p.exposure = 1.26
+    p.haze = 260.0
+    p.clouds = 0.4
+    p.wet = .Some(kit.Wet { level: 0.0, much: 0.35 })
 }
 
-/// In the pause what is lit goes out softly, just before the beams charge: 1 burns, 0 out.
-fn burning(g: Play) -> f32 { if g.rest > 0 { soft(CHARGE.to_f32(), (CHARGE + 20).to_f32(), g.rest.to_f32()) } else { 1.0 } }
+/// The road: the carriageway of four lanes, the median, the carriageway the other way, and the pavements. Slabs stand at
+/// whole hundreds of metres, so nothing slides under the car.
+fn road(mut p: kit.Picture, cd: f32) {
+    let mid = (cd / 100.0).floor() * 100.0 - 100.0
+    let (len, z) = (700.0f32, -mid)
+    p.add(slab(kit.vec3(0.0, -0.05, z), kit.vec3(ROAD_HALF * 2.0, 0.1, len), ASPHALT, 0.0))
+    p.add(slab(kit.vec3(-12.8, -0.05, z), kit.vec3(7.2, 0.1, len), ASPHALT, 0.0))
+    p.add(slab(kit.vec3(-8.2, -0.05, z), kit.vec3(2.0, 0.1, len), PAVING, 0.0))
+    p.add(slab(kit.vec3(9.7, -0.04, z), kit.vec3(5.0, 0.12, len), PAVING, 0.0))
+    p.add(slab(kit.vec3(-18.9, -0.04, z), kit.vec3(5.0, 0.12, len), PAVING, 0.0))
+    p.add(slab(kit.vec3(40.0, -0.3, z), kit.vec3(60.0, 0.5, len), 0x5E6B4A, 0.0))
+    p.add(slab(kit.vec3(-58.0, -0.3, z), kit.vec3(70.0, 0.5, len), 0x5E6B4A, 0.0))
+    // edge lines and the lane dashes
+    for x in [-7.0f32, 7.0, -9.4, -16.0] { p.add(slab(kit.vec3(x, 0.006, z), kit.vec3(0.18, 0.012, len), if x < -9.0 { 0xE8E2D0 } else { 0xF2F0E6 }, 0.0)) }
+    let first = ((cd - SEE_BACK) / 9.0).floor()
+    for n in 0..((SEE_CARS + SEE_BACK) / 9.0).to_u32() {
+        let at = -((first + n.to_f32()) * 9.0 + 3.0)
+        for x in [-LANE_W, 0.0f32, LANE_W] { p.add(slab(kit.vec3(x, 0.007, at), kit.vec3(0.16, 0.012, 3.0), 0xF2F0E6, 0.0)) }
+        p.add(slab(kit.vec3(-12.7, 0.007, at), kit.vec3(0.14, 0.012, 3.0), 0xE8E2D0, 0.0))
+    }
+}
 
-fn pads(mut p: kit.Picture, g: Play) {
-    let t = p.time
-    let still = burning(g)
-    for c in 0..4u32 {
-        let at = corner(c)
-        let (lit, next) = stands(g, c)
-        let age = if lit { g.show.age(g.show.lit[c.to_u64()], p.between) } else { 99.0 }
-        p.add(flat(4, at))
-        // off it is pale stone; the next one breathes in amber; a lit one flares up and stays
-        let flash = (1.0 - age / 0.7).max(0.0)
-        let (color, glow) = if lit { (kit.rgb(0xA9B8B4).mix(kit.rgb(MINT).mix(kit.rgb(0xF4FFE8), flash * 0.8), still), -1.0f32 + (0.55 + flash * 2.2) * still) } else if next { (kit.rgb(AMBER), -0.52f32 + 0.26 * (t * 5.2).sin()) } else { (kit.rgb(0xA9B8B4), -1.0f32) }
-        p.add(kit.Thing { shape: .Model(5), at, color, glow, casts: false })
-        if next {
-            let up = at.plus(kit.UP.times(1.95 + 0.12 * (t * 2.6).sin()))
-            // it makes room for whoever is nearly there
-            let away = soft(1.7, 3.6, g.show.now.at.minus(at).level().length())
-            p.add(kit.Thing { shape: .Model(6), at: up, turn: about_y(0.75 * (t * 1.5).sin()), color: kit.rgb(0xFFC45A), glow: 0.3, size: evenly(1.22 * away.max(0.001)) })
-            rim_light(mut p, g, at, kit.rgb(AMBER), 0.62 + 0.10 * (t * 5.2).sin(), 1.0, "next")
+/// Shophouses on the right, malls and shophouses on the far side, palms in the median and lamps along the kerb.
+fn city(mut p: kit.Picture, g: Play, cd: f32) {
+    let turn_in = about_y(std.f32.PI)
+    let first = ((cd - SEE_BACK) / 20.2).floor()
+    for n in 0..((SEE_CITY + SEE_BACK) / 20.2 + 1.0).to_u32() {
+        let b = first + n.to_f32()
+        p.add(model(MODEL_RUKO, kit.vec3(18.8, 0.0, -(b * 20.2 + 10.1)), turn_in))
+        // on the far side a mall now and then, and shophouses between
+        let z = b * 20.2 + 17.0
+        let mall = ((z - 700.0) / 600.0).round() * 600.0 + 700.0
+        if (z - mall).abs() > 38.0 { p.add(model(MODEL_RUKO, kit.vec3(-28.0, 0.0, -z), kit.Turn {})) }
+    }
+    for k in 0..4u32 {
+        let mall = 700.0 + 600.0 * k.to_f32()
+        if (mall - cd).abs() < SEE_CITY + 30.0 { p.add(model(MODEL_MALL, kit.vec3(-42.9, 0.0, -mall), kit.Turn {})) }
+    }
+    let beds = ((cd - SEE_BACK) / 8.0).floor()
+    for n in 0..((SEE_CITY + SEE_BACK) / 8.0).to_u32() {
+        p.add(model(MODEL_MEDIAN, kit.vec3(-8.2, 0.0, -((beds + n.to_f32()) * 8.0 + 4.0)), kit.Turn {}))
+    }
+    let palms = ((cd - SEE_BACK) / 32.0).floor()
+    for n in 0..((SEE_CITY + SEE_BACK) / 32.0 + 1.0).to_u32() {
+        p.add(kit.Thing { shape: .Model(MODEL_PALM), at: kit.vec3(-8.2, 0.55, -((palms + n.to_f32()) * 32.0 + 4.0)), size: evenly(0.6), turn: about_y(noise(palms + n.to_f32()) * 6.0) })
+    }
+    let poles = ((cd - SEE_BACK) / 36.0).floor()
+    for n in 0..((SEE_CITY + SEE_BACK) / 36.0 + 1.0).to_u32() {
+        let z = -((poles + n.to_f32()) * 36.0 + 10.0)
+        p.add(model(MODEL_LAMP, kit.vec3(8.6, 0.0, z), turn_in))
+        if n < 5 { p.lamp(kit.vec3(5.3, 9.8, z), kit.rgb(0xFFD9A0), 22.0, 1.2) }
+    }
+}
+
+/// The gantries at the border of each tier, the arch at the end and its line.
+fn gates(mut p: kit.Picture, g: Play, cd: f32) {
+    for tier in 1..TIERS {
+        let d = TIER_LEN * tier.to_f32()
+        if d > cd - SEE_BACK && d < cd + SEE_CITY + 60.0 {
+            p.add(model(MODEL_SIGN, kit.vec3(0.0, 0.0, -d), kit.Turn {}))
+            p.sign(kit.Sign { at: kit.vec3(0.0, 7.2, -d + 0.70), wide: 7.4, high: 2.3, size: 0.95, color: kit.rgb(0xF4F7F2), back: .Some(kit.rgb(0x0E5B33)), glow: 0.9, text: "TIER ${tier + 1}\n${d.to_u32()} M" })
         }
-        if lit {
-            rim_light(mut p, g, at, kit.rgb(MINT), (0.40 + 1.3 * flash) * still, 0.45, "lit$c")
-            // as it is lit a hoop of light goes up round whoever stands there, and dies away
-            if age < 0.8 {
-                let k = age / 0.8
-                p.ring(at.plus(kit.UP.times(0.1 + 2.3 * soft(0.0, 1.0, k))), about_x(std.f32.PI * 0.5), 1.07 + 0.12 * k, 0.07, kit.rgb(0xB8FFE8), 2.4 * (1.0 - k) * (1.0 - k))
+    }
+    if FINISH > cd - SEE_BACK && FINISH < cd + SEE_CARS + 60.0 {
+        p.add(model(MODEL_ARCH, kit.vec3(0.0, 0.0, -FINISH), kit.Turn {}))
+        p.sign(kit.Sign { at: kit.vec3(0.0, 6.85, -FINISH + 1.28), wide: 16.4, high: 1.1, size: 0.7, color: kit.rgb(0xFFE9A8), back: .Some(kit.rgb(0x151A24)), glow: 1.4, text: "KOTA WISATA  FINISH" })
+        for c in 0..16u32 {
+            for row in 0..2u32 {
+                let dark = (c + row) % 2 == 0
+                p.add(slab(kit.vec3(-7.2 + 0.45 + c.to_f32() * 0.9, 0.008, -FINISH + 0.45 - row.to_f32() * 0.9), kit.vec3(0.9, 0.012, 0.9), if dark { 0x14161A } else { 0xF2F0E6 }, 0.0))
             }
-            p.burst(g.seed + c.to_u64(), "lit", at.plus(kit.UP.times(0.12)), age, kit.Burst { color: kit.rgb(0xFFE08A), count: 54, size: 0.048, speed: 8.2, life: 1.0, spread: 0.46, bright: 9.0 })
-            // a ring of light runs outwards over the floor
-            if age < 0.55 {
-                let far = 1.0 + 4.6 * soft(0.0, 0.62, age)
-                for n in 0..40u32 {
-                    let a = n.to_f32() * std.f32.TAU / 40.0
-                    let (one, two) = (kit.vec3(a.sin() * far, 0.09, a.cos() * far), kit.vec3((a + 0.16).sin() * far, 0.09, (a + 0.16).cos() * far))
-                    p.sprite(kit.Sprite { look: .Spark, at: at.plus(two), tail: at.plus(one), size: 0.09, color: kit.rgb(0xA8FFE2), bright: 2.6, fade: 1.0 - age / 0.55 })
-                }
-            }
         }
-        // the bowl beside it burns as long as the pad is lit
-        let bowl = kit.vec3(at.x * 1.86, -0.9, at.z * 1.86)
-        p.add(model(13, bowl, 0.0))
-        if lit { fire(mut p, g, c, bowl.plus(kit.UP.times(1.55)), soft(0.1, 0.5, age) * still) }
-    }
-    // the sun in the middle wakes with each pad, and burns when all is done
-    let awake = if g.state == .Won { 1.0f32 } else if g.rest > CHARGE { 0.8 * still } else { g.score.to_f32() * 0.12 }
-    p.add(kit.Thing { shape: .Model(3), at: kit.Vec3 {}, casts: false, color: kit.rgb(0xE8C890).mix(kit.rgb(0xFFB638), awake.min(1.0) * 2.0), glow: -1.0 + awake * (0.95 + 0.15 * (t * 3.0).sin()) })
-    if g.state == .Won { sunrise(mut p, g) }
-}
-
-/// A soft low light along the rim of a pad, and a few motes that drift up out of it, each as high as it likes.
-fn rim_light(mut p: kit.Picture, g: Play, at: kit.Vec3, color: kit.Color, bright: f32, many: f32, name: str) {
-    let lying = about_x(std.f32.PI * 0.5)
-    p.ring(at.plus(kit.UP.times(0.10)), lying, 1.06, 0.34, color, bright * 0.30)
-    p.ring(at.plus(kit.UP.times(0.055)), lying, 1.07, 0.09, color, bright)
-    let r = kit.dice(g.seed, name)
-    for _ in 0..(many * 26.0).to_u32() {
-        let (a, off, long, high) = (r.range_f32(0.0, std.f32.TAU), r.unit_f32(), r.range_f32(1.1, 2.6), r.range_f32(0.35, 1.25))
-        let (far, size) = (r.range_f32(0.72, 1.10), r.range_f32(0.030, 0.075))
-        let turn = p.time / long + off
-        let k = turn - turn.floor()
-        let sway = 0.10 * (p.time * 1.7 + a * 5.0).sin() * k
-        let spot = at.plus(kit.vec3(a.sin() * (far + sway), 0.05 + high * k, a.cos() * (far - sway)))
-        p.sprite(kit.Sprite { look: .Dust, at: spot, tail: spot, size, color, bright: 4.5 * bright.min(1.0), fade: (k * 6.0).min(1.0) * (1.0 - k) })
+        p.lamp(kit.vec3(0.0, 5.5, -FINISH + 2.0), kit.rgb(0xFFE4B0), 24.0, 1.6)
     }
 }
 
-fn fire(mut p: kit.Picture, g: Play, c: u32, at: kit.Vec3, much: f32) {
-    let t = p.time + c.to_f32() * 1.7
-    let name = "fire$c"
-    let few = g.detail == 0
-    p.stream(g.seed, name, at, kit.Burst { look: .Dust, color: kit.rgb(0xFF7A1E), count: if few { 8 } else { 18 }, speed: 1.5, life: 0.75, size: 0.46 * much, falls: -2.2, spread: 0.34, bright: 1.5 })
-    p.stream(g.seed + 9, name, at.plus(kit.UP.times(0.05)), kit.Burst { look: .Dust, color: kit.rgb(0xFFD070), count: if few { 4 } else { 9 }, speed: 1.1, life: 0.5, size: 0.30 * much, falls: -1.8, spread: 0.25, bright: 3.0 })
-    p.stream(g.seed + 5, name, at, kit.Burst { color: kit.rgb(0xFFA040), count: 5, speed: 2.6, life: 1.3, size: 0.035, falls: -0.9, spread: 0.4, bright: 8.0 })
-    p.lamp(at.plus(kit.UP.times(0.45)), kit.rgb(0xFF9A45), 7.0 + 2.0 * soft(2.2, 3.0, g.show.day), (1.0 + 1.2 * soft(2.2, 3.0, g.show.day)) * (0.75 + 0.14 * (t * 17.0).sin() + 0.10 * (t * 29.0).sin()) * much)
-}
-
-/// All is lit: a sun of light goes up over the court.
-fn sunrise(mut p: kit.Picture, g: Play) {
-    let age = g.show.age(g.show.ended, p.between)
-    let up = soft(0.2, 2.2, age)
-    let at = kit.vec3(0.0, 0.4 + 4.3 * up, 0.0)
-    let gold = kit.rgb(0xFFC04A)
-    let big = 1.5 + 1.7 * up
-    p.add(kit.Thing { shape: .Model(6), at, size: evenly(big), turn: about_y(p.time * 0.8), color: gold, glow: 0.7 })
-    p.sprite(kit.Sprite { look: .Dust, at, tail: at, size: 6.5 * up + 0.1, color: gold, bright: 0.9 })
-    p.lamp(at, gold, 16.0, 1.6 * up)
-    // from every pad a thread of light goes up into it
-    for c in 0..4u32 {
-        let foot = corner(c).plus(kit.UP.times(0.15))
-        // not through whoever stands there
-        if foot.minus(g.hero.at).level().length() < 1.7 { continue }
-        let reach = soft(0.0, 0.7, age)
-        p.sprite(kit.Sprite { look: .Spark, at: foot.mix(at, reach), tail: foot, size: 0.30, color: kit.rgb(0xFFDF90), bright: 1.5 })
-        p.sprite(kit.Sprite { look: .Spark, at: foot.mix(at, reach), tail: foot, size: 0.07, color: kit.rgb(0xFFFFFF), bright: 3.6 })
-    }
-    for n in 0..5u32 {
-        // once more each time it has fallen
-        let again = age - 0.5 - n.to_f32() * 0.42
-        if again < 0.0 { continue }
-        let turn = again / 2.1
-        let a = n.to_f32() * 1.257 + turn.floor() * 0.7
-        let color = if n % 2 == 0 { kit.rgb(0xFFC050) } else { kit.rgb(0x58FFD8) }
-        // behind the court, away from the camera
-        firework(mut p, g.seed + n.to_u64() * 7 + turn.floor().to_u64(), kit.vec3(a.sin() * 7.5, 6.4 + 1.4 * (a * 3.0).sin(), -6.0 - 2.5 * a.cos().abs()), (turn - turn.floor()) * 2.1, color)
-    }
-}
-/// A ball of embers: each has a bright head and a tail that gets thinner and fades.
-fn firework(mut p: kit.Picture, seed: u64, at: kit.Vec3, age: f32, color: kit.Color) {
-    let r = kit.dice(seed, "joy")
-    for _ in 0..34u32 {
-        let way = kit.vec3(r.range_f32(-1.0, 1.0), r.range_f32(-1.0, 1.0), r.range_f32(-1.0, 1.0)).unit_or(kit.UP).times(r.range_f32(2.6, 3.6))
-        let life = r.range_f32(1.3, 2.0)
-        if age >= life { continue }
-        let fade = 1.0 - age / life
-        let last = ember(at, way, age)
-        p.sprite(kit.Sprite { look: .Dust, at: last, tail: last, size: 0.17, color: kit.rgb(0xFFFFFF).mix(color, 0.4), bright: 5.0, fade })
-        for n in 1..4u32 {
-            let next = ember(at, way, (age - n.to_f32() * 0.07).max(0.0))
-            p.sprite(kit.Sprite { look: .Spark, at: last, tail: next, size: 0.075 - n.to_f32() * 0.018, color, bright: 4.2 / n.to_f32(), fade })
-            last = next
+/// The chevron pads: a dark plate, and three Vs that run with light towards the car. A pad that was taken is dim.
+fn pads(mut p: kit.Picture, g: Play, cd: f32) {
+    let lit: u32 = 0
+    for k in 0..g.track.pads.len() {
+        let pad = g.track.pads[k]
+        if pad.d < cd - SEE_BACK || pad.d > cd + SEE_CARS { continue }
+        let got = (g.pads_got & bit(k.to_u32())) != 0
+        let x = lane_x(pad.lane)
+        p.add(slab(kit.vec3(x, 0.009, -pad.d), kit.vec3(LANE_W - 0.5, 0.012, 8.2), 0x0C1A22, 0.0))
+        for c in 0..3u32 {
+            let z = -pad.d - 2.4 + c.to_f32() * 2.4
+            let wave = 0.5 + 0.5 * (p.time * 9.0 - c.to_f32() * 1.7).sin()
+            let glow = if got { 0.0f32 } else { 0.7 + 2.0 * wave }
+            let color = if got { 0x23383F } else { CYAN }
+            p.add(kit.Thing { turn: about_y(0.46), ..slab(kit.vec3(x - 0.8, 0.02, z + 0.4), kit.vec3(1.75, 0.02, 0.34), color, glow) })
+            p.add(kit.Thing { turn: about_y(-0.46), ..slab(kit.vec3(x + 0.8, 0.02, z + 0.4), kit.vec3(1.75, 0.02, 0.34), color, glow) })
+        }
+        if !got && lit < 2 {
+            lit += 1
+            p.lamp(kit.vec3(x, 0.8, -pad.d), kit.rgb(CYAN), 9.0, 1.3)
         }
     }
 }
-fn ember(at: kit.Vec3, way: kit.Vec3, age: f32) -> kit.Vec3 { at.plus(way.times((1.0 - 1.0 / (1.0 + 1.6 * age)) * 1.1)).minus(kit.UP.times(0.55 * age * age)) }
 
-/// How strong the beams are. They go out at the end of a round, and before the next they charge: thin and flickering, and
-/// harmless until they are whole.
-fn power(g: Play, t: f32) -> f32 {
-    if !g.begun { return 0.0 }
-    if g.state == .Won || g.state == .Lost { return (1.0 - g.show.age(g.show.ended, 1.0) / 0.5).max(0.0) }
-    if g.rest > REST - 20 { return (g.rest - (REST - 20)).to_f32() / 20.0 }
-    if g.rest > CHARGE { return 0.0 }
-    if g.rest > 0 { return (1.0 - g.rest.to_f32() / CHARGE.to_f32()) * (0.42 + 0.16 * (t * 61.0).sin()) + 0.05 }
-    1.0
-}
-fn rays(mut p: kit.Picture, g: Play) {
-    let much = power(g, p.time)
-    let now = beams(g.round, g.ticks)
-    let was = beams(g.round, if g.ticks > 0 { g.ticks - 1 } else { 0 })
-    for n in 0..now.len() {
-        let at = if g.state == .Playing { was[n].middle.mix(now[n].middle, p.between) } else { now[n].middle }
-        if g.rest > 0 {
-            // the carriages roll to where the next round begins; a new one comes up out of the rim
-            let k = 1.0 - soft((CHARGE + 6).to_f32(), (REST - 20).to_f32(), g.rest.to_f32())
-            let old = beams(g.round - 1, g.show.stopped)
-            at = if n < old.len() { old[n].middle.mix(at, k) } else { at.minus(kit.UP.times(0.75 * (1.0 - k))) }
+fn traffic(mut p: kit.Picture, g: Play, cd: f32) {
+    for r in g.track.riders {
+        if r.d < cd - SEE_BACK || r.d > cd + SEE_CARS { continue }
+        let at = kit.vec3(lane_x(r.lane), 0.0, -r.d)
+        p.add(model(2 + r.kind, at, kit.Turn {}))
+        // the lamps at the back glow red
+        let (side, high, back) = [(0.62f32, 0.80f32, 2.37f32), (0.70, 0.96, 2.42), (0.86, 0.95, 2.62)][r.kind.to_u64()]
+        for s in [-1.0f32, 1.0] {
+            let lamp = at.plus(kit.vec3(s * side, high, back))
+            p.sprite(kit.Sprite { look: .Dust, at: lamp, tail: lamp, size: 0.55, color: kit.rgb(0xFF2A1A), bright: 2.2 })
         }
-        // a beam that is new in this round doesn't go out with the old ones
-        ray(mut p, g, n, at, if g.round > 0 && n >= beams(g.round - 1, 0).len() && g.rest > REST - 20 { 0.0 } else { much })
     }
 }
-fn ray(mut p: kit.Picture, g: Play, n: u64, at: kit.Vec3, much: f32) {
+
+/// The player's car, with its lights, flames, smoke, sparks and shockwave.
+fn hero(mut p: kit.Picture, g: Play, now: Pose) {
     let t = p.time
-    // the second one lies the other way
-    let across = if n != 1 { 0.0f32 } else { std.f32.PI * 0.5 }
-    let along = about_y(across)
-    let heat = kit.rgb(HEAT)
-    let wait = !g.begun || g.rest > 0
+    let at = kit.vec3(now.x, 0.0, -now.d)
+    let crash_age = g.show.age(g.show.crashed, p.between)
+    // the knock turns the nose for a moment
+    let wobble = (1.0 - crash_age / 0.7).max(0.0) * 0.30 * (crash_age * 26.0).sin() * if g.crashes > 0 { 1.0f32 } else { 0.0 }
+    let spin = (1.0 - g.show.age(g.show.switched, p.between) / 0.5).max(0.0)
+    let turn = about_z(now.roll).then(about_x(now.pitch)).then(about_y(now.yaw + wobble + spin * spin * 6.2831855))
+    let playing = g.state == .Playing
+    let blink = g.ghost > 0 && (g.ghost / 5) % 2 == 1
+    if !blink { p.add(model(car_model(g.car), at, turn)) }
+    let braking = playing && (g.held & kit.holding([BRAKE])) != 0
+    let (tail_x, tail_high, tail_back) = if g.car == 0 { (0.6f32, 0.66f32, 2.15f32) } else { (0.6f32, 0.62f32, 2.33f32) }
+    let glow = if braking { 4.0f32 } else { 1.3 }
     for s in [-1.0f32, 1.0] {
-        let end = at.plus(along.apply(kit.vec3(s * 6.62, 0.13, 0.0)))
-        let turn = about_y(if s > 0.0 { across } else { across + std.f32.PI })
-        let glow = if much > 0.0 { much * 0.7 + 0.2 * (t * 31.0 + s).sin() } else if wait { -0.6 + 0.25 * (t * 4.0).sin() } else { -0.9 }
-        p.add(kit.Thing { shape: .Model(9), at: end, turn, glow, size: evenly(0.92) })
-        if much > 0.0 {
-            p.stream(g.seed + n, if s < 0.0 { "left" } else { "right" }, end.plus(along.apply(kit.vec3(-s * 0.12, 0.0, 0.0))), kit.Burst { color: kit.rgb(0xFF8A50), count: 14, size: 0.035, life: 0.38, speed: 5.5 * much, falls: 7.0, way: along.apply(kit.vec3(-s, 0.35, 0.0)), spread: 0.55, bright: 9.0 })
+        let lamp = at.plus(turn.apply(kit.vec3(s * tail_x, tail_high, tail_back)))
+        p.sprite(kit.Sprite { look: .Dust, at: lamp, tail: lamp, size: if braking { 0.8f32 } else { 0.5 }, color: kit.rgb(0xFF2418), bright: glow })
+    }
+    if g.state == .Menu { return }
+    if g.burning {
+        for s in [-1.0f32, 1.0] {
+            let pipe = at.plus(turn.apply(kit.vec3(s * 0.45, 0.38, 2.45)))
+            p.stream(g.seed, if s < 0.0 { "flame_l" } else { "flame_r" }, pipe, kit.Burst { count: 16, speed: 11.0, life: 0.28, size: 0.16, color: kit.rgb(0x78C8FF), bright: 7.0, falls: 0.0, way: kit.vec3(0.0, 0.05, 1.0), spread: 0.10 })
+        }
+        p.lamp(at.plus(kit.vec3(0.0, 0.5, 3.4)), kit.rgb(0x78C8FF), 7.0, 1.0)
+    }
+    // drifting smoke from the rear wheels
+    if playing && braking && g.vx.abs() > 3.0 {
+        for s in [-1.0f32, 1.0] {
+            p.stream(g.seed, if s < 0.0 { "smoke_l" } else { "smoke_r" }, at.plus(kit.vec3(s * 0.85, 0.15, 1.5)), kit.Burst { look: .Smoke, count: 8, speed: 1.6, life: 0.9, size: 0.5, color: kit.rgb(0xD8D4CC), bright: 0.5, falls: -0.5, way: kit.vec3(0.0, 0.3, 1.0), spread: 0.4 })
         }
     }
-    if much <= 0.02 { return }
-    let shiver = 0.10 * (t * 47.0).sin() + 0.07 * (t * 83.0).sin()
-    let mid = at.plus(kit.UP.times(0.13))
-    p.add(kit.Thing { shape: .Model(7), at: mid, turn: along, size: kit.vec3(1.0, much, much), glow: 1.6 + shiver * 2.0, casts: false })
-    p.add(kit.Thing { shape: .Model(8), at: mid, turn: about_x(-t * 9.0).then(along), size: kit.vec3(1.0, much, much), glow: 0.35 + shiver, casts: false })
-    // the glowing air round it, and its light on the floor
-    let (a, b) = (mid.plus(along.apply(kit.vec3(-6.4, 0.0, 0.0))), mid.plus(along.apply(kit.vec3(6.4, 0.0, 0.0))))
-    p.sprite(kit.Sprite { look: .Spark, at: a, tail: b, size: 0.95, color: heat, bright: (0.85 + shiver) * much })
-    // the floor is red where it passes
-    for i in 0..4u32 { p.lamp(mid.plus(along.apply(kit.vec3(i.to_f32() * 3.3 - 4.95, 0.70, 0.0))), kit.rgb(0xFF3018), 3.6, (0.46 + shiver * 0.6) * much) }
-    // it shows how close it was: sparks where somebody has just jumped over it
-    let past = g.show.age(g.show.cleared, p.between)
-    if past < 0.7 && n == g.show.which.to_u64() {
-        p.burst(g.seed, "cleared", g.show.over, past, kit.Burst { color: kit.rgb(0xFFC070), count: 34, size: 0.045, speed: 5.2, life: 0.7, way: kit.UP, spread: 0.6, bright: 9.0 })
+    // the knock: sparks, and a flash of light
+    let hit_at = g.show.crash_at
+    p.burst(g.seed, "crash", hit_at, crash_age, kit.Burst { count: 90, speed: 11.0, life: 0.9, size: 0.07, color: kit.rgb(0xFFB347), bright: 9.0 })
+    p.burst(g.seed, "crash_smoke", hit_at, crash_age, kit.Burst { look: .Smoke, count: 10, speed: 2.5, life: 1.2, size: 0.6, color: kit.rgb(0xB8B2A8), bright: 0.4, falls: -0.8 })
+    if g.crashes > 0 && crash_age < 0.2 { p.lamp(hit_at, kit.rgb(0xFFA040), 10.0, 2.5 * (1.0 - crash_age / 0.2)) }
+    // a near miss throws a few sparks between the two cars
+    let near_age = g.show.age(g.show.near, p.between)
+    let mid = kit.vec3(g.show.near_at.x - g.show.near_side * 1.5, 0.6, g.show.near_at.z)
+    p.burst(g.seed, "near", mid, near_age, kit.Burst { count: 26, speed: 6.0, life: 0.5, size: 0.05, color: kit.rgb(0xFFFFFF), bright: 7.0, way: kit.vec3(0.0, 0.2, 1.0), spread: 0.5 })
+    // the shockwave: rings of light that run out from the car
+    let wave = g.show.age(g.show.boosted, p.between)
+    if g.boosts > 0 && wave < 0.9 {
+        let k = wave / 0.9
+        let centre = kit.vec3(now.x, 0.9, -now.d - 1.0)
+        p.ring(centre, kit.Turn {}, 1.5 + 16.0 * soft(0.0, 1.0, k), 0.22, kit.rgb(CYAN), 4.5 * (1.0 - k))
+        p.ring(centre, kit.Turn {}, 1.0 + 11.0 * soft(0.1, 1.0, k), 0.14, kit.rgb(0xFFFFFF), 3.0 * (1.0 - k))
+        p.lamp(centre, kit.rgb(CYAN), 14.0, 2.0 * (1.0 - k))
     }
-    // embers that rise from it and go out
-    let r = kit.dice(g.seed + n, "embers")
-    for _ in 0..if g.detail == 0 { 8u32 } else { 26 } {
-        let (x, long, off, high) = (r.range_f32(-6.3, 6.3), r.range_f32(0.5, 1.1), r.unit_f32(), r.range_f32(0.35, 0.9))
-        let k = t / long + off - (t / long + off).floor()
-        let spot = mid.plus(along.apply(kit.vec3(x + 0.12 * (t * 5.0 + x * 9.0).sin(), high * k, 0.0)))
-        p.sprite(kit.Sprite { look: .Dust, at: spot, tail: spot, size: 0.075 * (1.0 - 0.6 * k), color: kit.rgb(0xFF9A3C), bright: 6.0 * much, fade: 1.0 - k })
+    // the end: light over the arch, and smoke off a wreck
+    if g.state == .Won {
+        let age = g.show.age(g.show.ended, p.between)
+        for c in 0..3u32 {
+            let x = -6.0 + 6.0 * c.to_f32()
+            let colors = [0xFFC95Cu32, 0x2FF5E0, 0xFF5A7A]
+            p.burst(g.seed + c.to_u64(), "fireworks", kit.vec3(x, 9.0 + c.to_f32() * 0.7, -FINISH - 4.0), age - 0.3 * c.to_f32(), kit.Burst { count: 120, speed: 9.0, life: 1.8, size: 0.09, color: kit.rgb(colors[c.to_u64()]), bright: 8.0, falls: 3.0 })
+        }
+    } else if g.state == .Lost {
+        p.stream(g.seed, "wreck", at.plus(kit.vec3(0.0, 0.7, -1.2)), kit.Burst { look: .Smoke, count: 10, speed: 1.2, life: 1.6, size: 0.6, color: kit.rgb(0x605C58), bright: 0.3, falls: -1.0 })
     }
 }
 
-/// What lies round the court: the colonnade, palms on their islands, rocks and a boat.
-fn beyond(mut p: kit.Picture, g: Play) {
-    let t = p.time
-    let r = kit.dice(g.seed, "lagoon")
-    for i in -3..=3i32 {
-        let at = kit.vec3(i.to_f32() * 4.5, -2.0, -11.4)
-        // two of the seven have fallen
-        if i == 3 { p.add(model(11, at, 0.6)) } else { p.add(model(10, at, i.to_f32() * 1.3)) }
-        // its top would lay a hard dark slab on the water, which real water doesn't show
-        if i < 2 { p.add(kit.Thing { shape: .Model(12), at: at.plus(kit.vec3(2.25, 4.10, 0.0)), casts: false }) }
-    }
-    p.add(kit.Thing { shape: .Model(11), at: kit.vec3(-10.6, -2.0, 9.6), turn: about_y(2.0) })
-    // place, size, and which way the palm leans
-    for (x, z, size, yaw) in [(-11.8f32, -2.6f32, 1.0f32, 2.7f32), (-13.6, -9.4, 1.18, 0.4), (-12.4, 5.2, 0.92, 3.6), (12.2, -4.6, 1.08, 0.5), (12.6, 3.4, 0.95, -0.5), (17.5, -11.5, 1.3, 1.9)] {
-        let at = kit.vec3(x, SEA - 0.05, z)
-        p.add(kit.Thing { shape: .Model(14), at, turn: about_y(yaw * 2.3), size: kit.vec3(size, size, size) })
-        palm(mut p, g, at.plus(kit.vec3(0.25, 0.5 * size, 0.1)), size * r.range_f32(0.92, 1.12), yaw, t + x)
-        if x.abs() > 12.3 { palm(mut p, g, at.plus(kit.vec3(-0.5, 0.45 * size, -0.5)), size * 0.74, yaw + 1.9, t + z) }
-    }
-    for (x, z, size, yaw) in [(-9.6f32, 9.2f32, 1.0f32, 0.4f32), (9.4, 9.8, 1.2, 2.2), (9.9, -8.6, 0.9, 4.0), (-17.5, 2.5, 1.7, 1.2), (-6.0, -17.0, 1.5, 5.0), (19.0, 1.0, 1.4, 3.0)] {
-        p.add(kit.Thing { shape: .Model(18), at: kit.vec3(x, SEA + 0.05, z), turn: about_y(yaw), size: kit.vec3(size, size * 0.9, size), casts: false })
-    }
-    for (x, z, wide, high, yaw) in [(-30.0f32, -52.0f32, 13.0f32, 17.0f32, 0.3f32), (-46.0, -66.0, 24.0, 12.0, 1.6), (-14.0, -78.0, 11.0, 21.0, 2.5), (13.0, -92.0, 34.0, 11.0, 4.1), (31.0, -60.0, 12.0, 15.0, 0.9), (44.0, -48.0, 9.0, 9.0, 3.3), (64.0, -80.0, 26.0, 19.0, 5.1), (-74.0, -50.0, 22.0, 16.0, 2.0), (-62.0, 8.0, 12.0, 13.0, 1.0)] {
-        p.add(kit.Thing { shape: .Model(17), at: kit.vec3(x, SEA - 0.3, z), turn: about_y(yaw), size: kit.vec3(wide, high, wide * 0.86), casts: false })
-    }
-    for (x, z, way, slow) in [(-16.0f32, -34.0f32, 1.0f32, 0.35f32), (26.0, -44.0, -1.0, 0.25)] {
-        let at = kit.vec3(x + way * (t * slow - 8.0), SEA + 0.02 + 0.05 * (t * 0.9 + x).sin(), z)
-        p.add(kit.Thing { shape: .Model(20), at, turn: about_z(0.04 * (t * 0.7 + x).sin()).then(about_y(if way > 0.0 { -std.f32.PI * 0.5 } else { std.f32.PI * 0.5 })), size: evenly(1.15), casts: false })
-    }
-}
-/// A stem and its leaves; every leaf sways by itself, and now and then a gust goes through all of them.
-fn palm(mut p: kit.Picture, g: Play, at: kit.Vec3, size: f32, yaw: f32, t: f32) {
-    let stem = about_x(0.012 * (t * 0.8).sin()).then(about_y(yaw))
-    p.add(kit.Thing { shape: .Model(15), at, turn: stem, size: evenly(size) })
-    let top = at.plus(stem.apply(kit.vec3(1.30, 4.72, 0.0).times(size)))
-    let gust = 0.5 + 0.5 * (t * 0.41).sin() * (t * 0.23 + 1.0).sin()
-    let count = if g.detail == 0 { 9u32 } else { 13 }
-    for i in 0..count {
-        let k = i.to_f32() / (count - 1).to_f32()
-        let a = i.to_f32() * 2.39996 + yaw
-        // the youngest stand up in the middle, the oldest hang
-        let high = between(1.05, -0.62, k.pow(0.8)) + (0.025 + 0.05 * gust) * (t * (1.5 + 0.23 * (i % 5).to_f32()) + i.to_f32() * 1.7).sin()
-        let turn = about_z(0.10 * (t * 1.1 + i.to_f32()).sin()).then(about_x(-high)).then(about_y(a + 0.04 * gust * (t * 1.9 + i.to_f32()).sin()))
-        let big = size * between(0.74, 1.04, soft(0.0, 0.4, k))
-        let color = if k > 0.93 { kit.rgb(0xE6B476) } else { kit.rgb(0xFFFFFF).mix(kit.rgb(0xD9E0B8), k) }
-        p.add(kit.Thing { shape: .Model(16), at: top, turn, size: evenly(big), color })
+/// Streaks of air at the sides, longer the faster.
+fn streaks(mut p: kit.Picture, g: Play, now: Pose) {
+    if g.speed < 18.0 { return }
+    let first = ((now.d - 20.0) / 6.0).floor()
+    let length = g.speed * 0.05 * (1.0 + g.surge)
+    for n in 0..40u32 {
+        let c = first + n.to_f32()
+        let x = (noise(c + 1.1) - 0.5) * 30.0
+        let y = 0.3 + noise(c + 2.2) * 3.2
+        // the same places for the same cell, so they stream by without jumping
+        let z = -(c * 6.0 + noise(c + 0.5) * 6.0)
+        if (x - now.x).abs() < 2.2 { continue }
+        let at = kit.vec3(x, y, z)
+        p.sprite(kit.Sprite { look: .Spark, at, tail: at.plus(kit.vec3(0.0, 0.0, length)), size: 0.025, color: kit.rgb(0xFFF1D8), bright: 1.4 + 2.0 * g.surge, fade: 0.55 })
     }
 }

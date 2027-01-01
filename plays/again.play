@@ -1,0 +1,30 @@
+# Lose, restart with R straight into the road with everything at zero, lose again, go back to the title with Space,
+# choose the other car and race.
+seed 3
+tap begin
+until state = lost within 40s hold right
+wait 1s
+tap restart
+expect state = playing
+expect crashes = 0
+expect distance < 5
+expect nitro = 60
+expect run = 1
+wait 2s
+expect distance > 20
+tap restart
+expect distance < 5
+expect run = 2
+until state = lost within 40s hold right
+wait 1s
+tap switch
+expect state = menu
+tap switch
+expect car = 1
+expect distance = 0
+tap begin
+expect state = playing
+wait 1s
+expect car = 1
+expect distance > 5
+expect crashes = 0

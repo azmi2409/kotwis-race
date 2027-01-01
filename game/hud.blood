@@ -1,81 +1,99 @@
-/// The words: a title, what counts while one plays, and the two ends.
+/// The words: the title with its two cars, what counts on the road, and the two ends. Only `p.words`, never pixels.
 namespace game
 
 const PEARL: u32 = 0xFFF8E6
-const INK: u32 = 0x0B2230
+const INK: u32 = 0x0B1620
 const GOLD: u32 = 0xFFC95C
-/// For the words that say what to press: the brightest on their panel.
+const AQUA: u32 = 0x2FF5E0
+const RED: u32 = 0xFF5A48
+/// For the words that say what to press.
 const CALL: u32 = 0xFFE9A8
 
-fn name_of(round: u32) -> str { if round == 0 { "MORNING" } else if round == 1 { "AFTERNOON" } else if round == 2 { "DUSK" } else { "NIGHT" } }
 /// Steps as seconds with one decimal.
 fn time_of(steps: u32) -> str { "${steps / 60}.${steps % 60 / 6}" }
 
 fn hud(mut w: kit.Words, g: Play) {
-    let (pearl, ink, gold) = (kit.rgb(PEARL), kit.rgb(INK), kit.rgb(GOLD))
+    let (pearl, ink, gold, aqua) = (kit.rgb(PEARL), kit.rgb(INK), kit.rgb(GOLD), kit.rgb(AQUA))
     let t = g.show.clock.to_f32() * kit.STEP
-    if !g.begun {
-        // on the left, for the courier stands on the right
-        w.box(.Left, 7.0, 0.0, 86.0, 66.0, 3.0, ink.faded(0.70))
-        w.text(.Left, 14.0, -20.0, 15.4, gold, "SUN COURT")
-        w.box(.Left, 14.0, -10.5, 68.0, 0.5, 0.2, gold.faded(0.7))
-        w.text(.Left, 14.0, -4.0, 4.7, pearl, "Light the four pads. Jump the beams.")
-        key(mut w, 21.0, 6.0, 6.5, "W")
-        for (n, c) in [(0u32, "A"), (1u32, "S"), (2u32, "D")] { key(mut w, 14.0 + n.to_f32() * 7.0, 13.0, 6.5, c) }
-        w.text(.Left, 36.5, 13.0, 4.7, pearl, "Run")
-        key(mut w, 51.0, 13.0, 18.0, "Space")
-        w.text(.Left, 71.0, 13.0, 4.7, pearl, "Jump")
-        w.text(.Left, 14.0, 25.0, 5.2, kit.rgb(CALL).faded(0.94 + 0.06 * (t * 3.2).sin()), "Press any of these keys to begin")
-        // the page mutes by itself; the words and their place are the same in Slipstream
-        w.box(.BottomLeft, 7.0, 2.6, 37.0, 6.8, 1.6, ink.faded(0.55))
-        w.text(.BottomLeft, 10.0, 4.0, 4.0, pearl.faded(0.85), "M: sound on or off")
+    if g.state == .Menu {
+        // on the left, for the car stands on the right
+        w.box(.Left, 5.0, 0.0, 70.0, 74.0, 3.0, ink.faded(0.72))
+        w.text(.Left, 10.0, -29.0, 9.6, gold, "KOTA WISATA")
+        w.text(.Left, 10.0, -20.5, 6.6, pearl, "ASPHALT DRIFT")
+        w.box(.Left, 10.0, -15.0, 60.0, 0.4, 0.2, gold.faded(0.7))
+        w.text(.Left, 10.0, -9.5, 5.4, aqua, car_name(g.car))
+        let (speed, handling, nitro) = if g.car == 0 { (0.78f32, 1.0f32, 0.55f32) } else { (1.0f32, 0.72f32, 1.0f32) }
+        for (n, name, value) in [(0u32, "SPEED", speed), (1u32, "HANDLING", handling), (2u32, "NITRO", nitro)] {
+            let y = -2.0 + n.to_f32() * 6.0
+            w.text(.Left, 10.0, y, 4.0, pearl.faded(0.85), name)
+            w.bar(.Left, 32.0, y, 38.0, 1.6, value, gold)
+        }
+        key(mut w, 10.0, 17.0, 16.0, "Space")
+        w.text(.Left, 28.0, 17.0, 4.6, pearl, "Switch car")
+        w.text(.Left, 10.0, 24.0, 3.7, pearl.faded(0.85), "A D steer   W nitro   S drift   R restart")
+        w.text(.Left, 10.0, 31.0, 5.2, kit.rgb(CALL).faded(0.94 + 0.06 * (t * 3.2).sin()), "Press any key to race")
+        w.box(.BottomLeft, 5.0, 2.6, 37.0, 6.8, 1.6, ink.faded(0.55))
+        w.text(.BottomLeft, 8.0, 4.0, 4.0, pearl.faded(0.85), "M: sound on or off")
         return
     }
     let since = g.show.since(g.show.ended)
-    if g.state == .Won {
-        if since < 50 { return }
-        let k = soft(50.0, 85.0, since.to_f32())
-        w.box(.BottomLeft, 7.0, 7.0, 82.0, 35.0, 3.0, ink.faded(0.70 * k))
-        w.text(.BottomLeft, 12.0, 28.6, 7.9, gold.faded(k), "THE COURT IS ALIGHT")
-        w.text(.BottomLeft, 12.0, 21.6, 5.0, pearl.faded(k), if g.falls == 0 { "${time_of(g.total)} seconds, without a fall" } else if g.falls == 1 { "${time_of(g.total)} seconds, one fall" } else { "${time_of(g.total)} seconds, ${g.falls} falls" })
-        w.text(.BottomLeft, 12.0, 15.6, 4.2, pearl.faded(k * 0.8), if g.best == g.total { "Your best so far" } else { "Your best: ${time_of(g.best)} seconds" })
-        w.text(.BottomLeft, 12.0, 9.4, 5.2, kit.rgb(CALL).faded(k * (0.94 + 0.06 * (t * 3.2).sin())), "Space to play again")
-        return
+    let how_far = (g.d / FINISH).clamp(0.0, 1.0)
+    // the run: how far, and the tier
+    w.box(.TopLeft, 3.0, 3.0, 56.0, 11.0, 2.0, ink.faded(0.72))
+    w.text(.TopLeft, 6.0, 5.0, 5.4, pearl, "${g.d.min(FINISH).to_u32()} / ${FINISH.to_u32()} m")
+    w.text(.TopLeft, 42.0, 5.2, 4.6, gold, "TIER ${tier_of(g.d) + 1}")
+    w.bar(.TopLeft, 6.0, 11.0, 50.0, 0.9, how_far, gold)
+    // three crashes and it is over
+    w.box(.TopRight, 3.0, 3.0, 30.0, 11.0, 2.0, ink.faded(0.72))
+    w.text(.TopRight, 6.0, 5.0, 4.2, pearl.faded(0.85), "CRASHES")
+    for k in 0..MAX_CRASHES {
+        let used = k < g.crashes
+        w.box(.TopRight, 5.0 + (MAX_CRASHES - 1 - k).to_f32() * 6.0, 9.2, 4.6, 2.6, 0.8, if used { kit.rgb(RED) } else { pearl.faded(0.28) })
     }
-    // the round and its four pads
-    w.box(.TopLeft, 3.0, 3.0, 52.0, 10.0, 2.0, ink.faded(0.72))
-    w.text(.TopLeft, 6.0, 5.5, 5.0, gold, name_of(g.round))
-    for k in 0..PADS {
-        let x = 35.5 + k.to_f32() * 4.6
-        let lit = k < g.score
-        let next = k == g.score && g.rest == 0
-        let big: f32 = if next { 3.4 + 0.35 * (t * 5.2).sin() } else { 3.0 }
-        w.box(.TopLeft, x - big * 0.5, 8.0 - big * 0.5, big, big, big * 0.5, if lit { kit.rgb(MINT) } else if next { kit.rgb(AMBER) } else { pearl.faded(0.26) })
-    }
-    let left = limit(g.round) - g.ticks
-    let late = left < 180
-    w.box(.TopRight, 3.0, 3.0, 25.0, 10.0, 2.0, ink.faded(0.72))
-    w.text(.TopRight, 5.5, 5.0, 6.0, if late { kit.rgb(0xFF8A6A) } else { pearl }, time_of(left))
-    w.bar(.TopRight, 5.5, 10.8, 20.0, 0.9, left.to_f32() / limit(g.round).to_f32(), if late { kit.rgb(0xFF6A48) } else { gold })
+    // speed and nitro
+    w.text(.BottomLeft, 4.0, 10.0, 9.0, pearl, "${(g.speed * 3.6).to_u32()}")
+    w.text(.BottomLeft, 4.0, 3.2, 4.2, pearl.faded(0.8), "km/h")
+    let low = g.nitro < 15.0
+    w.text(.Bottom, 0.0, 10.4, 4.2, if low { kit.rgb(RED) } else { aqua }, "NITRO")
+    w.bar(.Bottom, 0.0, 4.0, 42.0, 2.4, g.nitro / NITRO_MAX, if g.burning { kit.rgb(0xA8E8FF) } else if low { kit.rgb(RED) } else { aqua })
 
-    if g.state == .Lost {
-        if since < 26 { return }
-        let k = soft(26.0, 46.0, since.to_f32())
-        w.box(.Bottom, 0.0, 9.0, 108.0, 25.0, 3.0, ink.faded(0.76 * k))
-        w.text(.Bottom, 0.0, 21.0, 9.0, kit.rgb(0xFF9A78).faded(k), if g.struck { "THE BEAM GOT YOU" } else { "TOO LATE" })
-        w.text(.Bottom, 0.0, 13.0, 4.8, kit.rgb(CALL).faded(k * (0.94 + 0.06 * (t * 3.2).sin())), "Space to try the ${if g.round == 0 { "morning" } else if g.round == 1 { "afternoon" } else if g.round == 2 { "dusk" } else { "night" }} again, R for a new game")
+    if g.state == .Playing {
+        // what has just happened
+        let near = g.show.age(g.show.near, 1.0)
+        if g.near > 0 && near < 1.0 {
+            let k = 1.0 - soft(0.5, 1.0, near)
+            w.text(.Middle, 0.0, -18.0 - 3.0 * near, 7.0, gold.faded(k), "NEAR MISS +${near_of(g.car).to_u32()}")
+        }
+        let boost = g.show.age(g.show.boosted, 1.0)
+        if g.boosts > 0 && boost < 1.2 {
+            w.text(.Middle, 0.0, -26.0, 8.0, aqua.faded(1.0 - soft(0.6, 1.2, boost)), "SHOCKWAVE")
+        }
+        let hit = g.show.age(g.show.crashed, 1.0)
+        if g.crashes > 0 && hit < 1.6 {
+            w.text(.Middle, 0.0, -10.0, 8.0, kit.rgb(RED).faded(1.0 - soft(1.0, 1.6, hit)), "CRASH ${g.crashes} / $MAX_CRASHES")
+        }
+        let into = g.d - TIER_LEN * tier_of(g.d).to_f32()
+        if tier_of(g.d) > 0 && into < 70.0 { w.text(.Middle, 0.0, -32.0, 8.0, gold.faded(1.0 - soft(30.0, 70.0, into)), "TIER ${tier_of(g.d) + 1}") }
+        if g.ticks < 240 {
+            let k = 1.0 - soft(180.0, 240.0, g.ticks.to_f32())
+            w.box(.Bottom, 0.0, 16.0, 70.0, 7.0, 2.0, ink.faded(0.6 * k))
+            w.text(.Bottom, 0.0, 17.4, 4.4, pearl.faded(k), "A D steer    W nitro    S drift")
+        }
         return
     }
-    if g.rest > 0 {
-        let k = soft(0.0, 20.0, g.rest.to_f32()) * soft(REST.to_f32(), REST.to_f32() - 26.0, g.rest.to_f32())
-        w.box(.Middle, 0.0, -20.0, 98.0, 27.0, 3.0, ink.faded(0.70 * k))
-        w.text(.Middle, 0.0, -24.5, 11.0, gold.faded(k), name_of(g.round))
-        w.text(.Middle, 0.0, -14.0, 5.0, pearl.faded(k), if g.round == 1 { "Round 2 of $ROUNDS: a second beam from the left" } else if g.round == 2 { "Round 3 of $ROUNDS: both beams are faster" } else { "Round 4 of $ROUNDS: a third beam" })
-    } else if g.round == 0 && g.score < 2 && g.ticks < 200 {
-        let k = 1.0 - soft(160.0, 200.0, g.ticks.to_f32())
-        w.box(.Bottom, 0.0, 3.5, 96.0, 10.0, 2.0, ink.faded(0.70 * k))
-        w.text(.Bottom, 0.0, 6.2, 4.6, pearl.faded(k), "Run to the amber light. Space jumps the beam.")
+    if since < 40 { return }
+    let k = soft(40.0, 70.0, since.to_f32())
+    w.box(.Middle, 0.0, -6.0, 84.0, 40.0, 3.0, ink.faded(0.78 * k))
+    if g.state == .Won {
+        w.text(.Middle, 0.0, -18.0, 11.0, gold.faded(k), "FINISH")
+        w.text(.Middle, 0.0, -8.0, 5.4, pearl.faded(k), "${time_of(g.ticks)} seconds, ${g.crashes} crashes, ${g.near} near misses")
+        w.text(.Middle, 0.0, -1.6, 4.4, pearl.faded(k * 0.8), if g.best == g.ticks { "Your best so far" } else { "Your best: ${time_of(g.best)} seconds" })
+    } else {
+        w.text(.Middle, 0.0, -18.0, 11.0, kit.rgb(RED).faded(k), "WRECKED")
+        w.text(.Middle, 0.0, -8.0, 5.4, pearl.faded(k), "${g.d.to_u32()} m of ${FINISH.to_u32()}, ${g.near} near misses")
     }
+    w.text(.Middle, 0.0, 6.0, 5.0, kit.rgb(CALL).faded(k * (0.94 + 0.06 * (t * 3.2).sin())), "R or Enter: race again")
+    w.text(.Middle, 0.0, 12.0, 4.4, pearl.faded(k * 0.85), "Space: choose the car")
 }
 /// A key as it looks on the keyboard, `x` from the left edge.
 fn key(mut w: kit.Words, x: f32, y: f32, wide: f32, name: str) {

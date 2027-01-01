@@ -156,22 +156,24 @@ test "a Space that stays down on the title switches the car once and does not be
     r.step(kit.Moves {})
     r.step(kit.Moves { held: kit.holding([SWITCH]) })
     assert r.game.car == 0 && r.game.state == .Menu
-    r.step(kit.Moves { held: kit.holding([SWITCH, BEGIN]) })
-    assert r.game.state == .Menu
-    r.step(kit.Moves { held: kit.holding([SWITCH, BEGIN, LEFT]) })
+    r.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert r.game.state == .Menu && r.game.car == 0
+    r.step(kit.Moves { held: kit.holding([SWITCH, LEFT]) })
     assert r.game.state == .Playing
 }
 
-test "a key that was already down when the title came does not begin, a second key does" {
-    let r = kit.run<Play>(7, 0)
-    r.step(kit.Moves { held: kit.holding([LEFT]) })
+test "a key that was already down when the title came does not begin, a new key does" {
+    // RIGHT is held from the end of the lost run, through the Space that goes back to the title
+    let r = lost_run()
+    for _ in 0..50u32 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    r.step(kit.Moves { held: kit.holding([RIGHT, SWITCH]) })
+    assert r.game.state == .Menu
+    for _ in 0..10u32 { r.step(kit.Moves { held: kit.holding([RIGHT, SWITCH]) }) }
+    assert r.game.state == .Menu
+    r.step(kit.Moves { held: kit.holding([RIGHT]) })
+    assert r.game.state == .Menu
+    r.step(kit.Moves { held: kit.holding([RIGHT, LEFT]) })
     assert r.game.state == .Playing
-    let t = kit.run<Play>(7, 0)
-    t.step(kit.Moves { held: kit.holding([SWITCH]) })
-    for _ in 0..10u32 { t.step(kit.Moves { held: kit.holding([SWITCH]) }) }
-    assert t.game.state == .Menu
-    t.step(kit.Moves { held: kit.holding([SWITCH, RIGHT]) })
-    assert t.game.state == .Playing
 }
 
 test "a Space held through the end screen goes to the title and stays there" {

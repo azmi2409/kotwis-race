@@ -1,0 +1,12 @@
+# A Space that stays down on the title switches the car once and does not begin the run.
+seed 3
+hold switch 120
+expect state = menu
+expect car = 1
+wait 1s
+expect state = menu
+tap switch
+expect car = 0
+expect state = menu
+tap begin
+expect state = playing

@@ -19,6 +19,12 @@ priv fn placed(riders: Vec<Rider>, pads: Vec<Pad>, d: f32, x: f32) -> kit.Run<Pl
     r.game.next_pad = 0
     r
 }
+/// A game that has been lost by driving into the wall.
+priv fn lost_run() -> kit.Run<Play> {
+    let r = ran(1, kit.holding([RIGHT]))
+    while r.game.state == .Playing && r.game.ticks < 3000 { r.step(kit.Moves { held: kit.holding([RIGHT]) }) }
+    r
+}
 /// In how many of the seeds from `first` on, `count` of them, something does not hold.
 priv fn no_way(first: u64, count: u64) -> u64 {
     let bad: u64 = 0
@@ -142,6 +148,56 @@ test "Space on the title chooses the other car, and does not begin" {
     assert r.game.car == 0 && r.game.state == .Menu
 }
 
+test "a Space that stays down on the title switches the car once and does not begin" {
+    let r = kit.run<Play>(7, 0)
+    for _ in 0..120u32 { r.step(kit.Moves { held: kit.holding([SWITCH]) }) }
+    assert r.game.state == .Menu && r.game.car == 1 && r.game.ticks == 0
+    // let go, press again: the other car; then a fresh key begins
+    r.step(kit.Moves {})
+    r.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert r.game.car == 0 && r.game.state == .Menu
+    r.step(kit.Moves { held: kit.holding([SWITCH, BEGIN]) })
+    assert r.game.state == .Menu
+    r.step(kit.Moves { held: kit.holding([SWITCH, BEGIN, LEFT]) })
+    assert r.game.state == .Playing
+}
+
+test "a key that was already down when the title came does not begin, a second key does" {
+    let r = kit.run<Play>(7, 0)
+    r.step(kit.Moves { held: kit.holding([LEFT]) })
+    assert r.game.state == .Playing
+    let t = kit.run<Play>(7, 0)
+    t.step(kit.Moves { held: kit.holding([SWITCH]) })
+    for _ in 0..10u32 { t.step(kit.Moves { held: kit.holding([SWITCH]) }) }
+    assert t.game.state == .Menu
+    t.step(kit.Moves { held: kit.holding([SWITCH, RIGHT]) })
+    assert t.game.state == .Playing
+}
+
+test "a Space held through the end screen goes to the title and stays there" {
+    let r = lost_run()
+    for _ in 0..50u32 { r.step(kit.Moves {}) }
+    for _ in 0..120u32 { r.step(kit.Moves { held: kit.holding([SWITCH]) }) }
+    assert r.game.state == .Menu && r.game.car == 0 && r.game.d == 0.0
+}
+
+test "on the lost screen Enter and Space wait for the words, and then work" {
+    let r = lost_run()
+    r.step(kit.Moves {})
+    r.step(kit.Moves { held: kit.holding([BEGIN]) })
+    assert r.game.state == .Lost
+    r.step(kit.Moves {})
+    r.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert r.game.state == .Lost
+    for _ in 0..50u32 { r.step(kit.Moves {}) }
+    r.step(kit.Moves { held: kit.holding([BEGIN]) })
+    assert r.game.state == .Playing && r.game.run == 1
+    let t = lost_run()
+    for _ in 0..50u32 { t.step(kit.Moves {}) }
+    t.step(kit.Moves { held: kit.holding([SWITCH]) })
+    assert t.game.state == .Menu
+}
+
 test "a car in the lane is a crash, the knock pushes it aside and cuts the speed" {
     let r = placed([Rider { d: 90.0, lane: 2, kind: 0 }], [], 60.0, lane_x(2))
     r.game.speed = 30.0
@@ -246,6 +302,57 @@ test "R is a new run at any time, with all of it at the start again and the same
     for _ in 0..100u32 { r.step(kit.Moves {}) }
     r.step(kit.Moves { held: kit.holding([RESTART]) })
     assert r.game.run == 2 && r.game.d < 1.0 && r.game.state == .Playing
+}
+
+test "the third crash loses even where the arch is in the same step" {
+    let r = placed([Rider { d: FINISH - 0.5, lane: 2, kind: 0 }], [], FINISH - 3.0, lane_x(2))
+    r.game.crashes = MAX_CRASHES - 1
+    r.game.speed = 40.0
+    for _ in 0..10u32 { r.step(kit.Moves {}) }
+    assert r.game.state == .Lost && r.game.d < FINISH + 5.0
+    assert r.game.best == 0
+}
+
+test "a crash that is not the third, at the arch, still wins" {
+    let r = placed([Rider { d: FINISH - 0.5, lane: 2, kind: 0 }], [], FINISH - 3.0, lane_x(2))
+    r.game.speed = 40.0
+    for _ in 0..10u32 { r.step(kit.Moves {}) }
+    assert r.game.crashes == 1 && r.game.state == .Won
+}
+
+test "while a ghost, a car passed close by is no near miss" {
+    let r = placed([Rider { d: 90.0, lane: 1, kind: 0 }], [], 70.0, lane_x(1) + 2.4)
+    r.game.ghost = 200
+    r.game.nitro = 10.0
+    while r.game.d < 95.0 { r.step(kit.Moves {}) }
+    assert r.game.near == 0 && r.game.nitro < 10.5
+}
+
+test "while a ghost, a pad still pays" {
+    let r = placed([], [Pad { d: 90.0, lane: 2 }], 70.0, lane_x(2))
+    r.game.ghost = 200
+    r.game.nitro = 20.0
+    while r.game.d < 92.0 { r.step(kit.Moves {}) }
+    assert r.game.boosts == 1 && r.game.nitro >= 20.0 + PAD_NITRO - 0.1
+}
+
+test "the best time stays over a restart, and a slower win does not replace it" {
+    let r = placed([], [], FINISH - 1.0, lane_x(2))
+    r.game.ticks = 1000
+    r.game.speed = 40.0
+    for _ in 0..5u32 { r.step(kit.Moves {}) }
+    assert r.game.state == .Won
+    let best = r.game.best
+    assert best > 1000 && best < 1010
+    r.step(kit.Moves { held: kit.holding([RESTART]) })
+    assert r.game.state == .Playing && r.game.best == best
+    r.game.track.riders = []
+    r.game.track.pads = []
+    r.game.d = FINISH - 1.0
+    r.game.ticks = 2000
+    r.game.speed = 40.0
+    for _ in 0..5u32 { r.step(kit.Moves {}) }
+    assert r.game.state == .Won && r.game.best == best
 }
 
 test "the automatic driver wins, with either car" {

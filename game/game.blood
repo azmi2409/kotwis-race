@@ -142,7 +142,9 @@ impl kit.Game for Play {
             if i.pressed(SWITCH) {
                 g.car = 1 - g.car
                 g.show.switched = g.show.clock
-            } else if i.now.held != 0 {
+            } else if (i.now.held & (i.before ^ 0xFFFFFFFF)) != 0 {
+                // a key that went down this step; one still held from before (the Space that switched the car,
+                // or the one that came back from an end screen) does not begin the run
                 g.state = .Playing
                 g.show.began = g.show.clock
             }

@@ -1,0 +1,11 @@
+# Space held through the end screen goes back to the title, stays there, and a fresh key then begins.
+seed 3
+tap begin
+until state = lost within 40s hold right
+wait 1s
+hold switch 150
+expect state = menu
+expect distance = 0
+wait 1s
+tap begin
+expect state = playing

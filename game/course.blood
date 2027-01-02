@@ -1,0 +1,299 @@
+/// The 3D curved Kota Wisata Boulevard circuit: deterministic arc-length spline with sweeping bends, S-chicanes,
+/// a wide hairpin, and smooth prebuilt road/kerb/rumble-strip/line meshes.
+namespace game
+
+const COURSE_START: f32 = -120.0
+const COURSE_END: f32 = 2760.0
+const COURSE_STEP: f32 = 2.0
+const COURSE_SAMPLES: u32 = 1441
+
+const MESH_ASPHALT: u32 = 0
+const MESH_PAVING: u32 = 1
+const MESH_GRASS: u32 = 2
+const MESH_LINES: u32 = 3
+const MESH_CURBS: u32 = 4
+
+/// One sampled point on the road centerline in world space (+Y up, -Z initial ahead, +yaw = left/CCW).
+@derive(Copy, Eq, Show)
+struct RoadPoint {
+    x: f32 = 0.0
+    z: f32 = 0.0
+    yaw: f32 = 0.0
+    kappa: f32 = 0.0
+}
+
+fn RoadPoint.forward(pt: RoadPoint) -> kit.Vec3 { kit.vec3(-pt.yaw.sin(), 0.0, -pt.yaw.cos()) }
+fn RoadPoint.right(pt: RoadPoint) -> kit.Vec3 { kit.vec3(pt.yaw.cos(), 0.0, -pt.yaw.sin()) }
+fn RoadPoint.world(pt: RoadPoint, lat: f32, y: f32) -> kit.Vec3 {
+    kit.vec3(pt.x + pt.yaw.cos() * lat, y, pt.z - pt.yaw.sin() * lat)
+}
+
+struct Course {
+    samples: Vec<RoadPoint>
+}
+
+/// Smooth C^1 raised-cosine bell over [a, b].
+fn bell(s: f32, a: f32, b: f32) -> f32 {
+    if s <= a || s >= b { return 0.0 }
+    let u = (s - a) / (b - a)
+    0.5 - 0.5 * (u * std.f32.TAU).cos()
+}
+
+/// Curvature kappa(s) in rad/m: positive curves LEFT, negative curves RIGHT.
+/// Corner radii are 31–45 m (|kappa| = 0.022–0.032 rad/m) so every bend, hairpin, and S-chicane visibly sweeps
+/// across the viewport along with its flanking buildings, curbs, and chevron walls. Net yaw stays within
+/// [-82 deg, +31 deg], so cos(yaw) > 0 everywhere and the circuit never self-intersects.
+fn curvature_of(s: f32) -> f32 {
+    let k: f32 = 0.0
+    // Corner 1: sweeping right bend (~82 deg, R = 42 m)
+    k -= 0.024 * bell(s, 90.0, 210.0)
+    // Corner 2: long left sweeper (~104 deg, R = 38 m)
+    k += 0.026 * bell(s, 250.0, 390.0)
+    // Corner 3: tight right hairpin (~92 deg, R = 31 m)
+    k -= 0.032 * bell(s, 440.0, 540.0)
+    // Corner 4: immediate whip-left S-chicane (~95 deg, R = 33 m)
+    k += 0.030 * bell(s, 560.0, 670.0)
+    // Corner 5: right hairpin (~103 deg, R = 33 m)
+    k -= 0.030 * bell(s, 750.0, 870.0)
+    // Corner 6: sweeping left bend (~100 deg, R = 40 m)
+    k += 0.025 * bell(s, 940.0, 1080.0)
+    // Corner 7: high-speed right curve (~88 deg, R = 36 m)
+    k -= 0.028 * bell(s, 1150.0, 1260.0)
+    // Corner 8: left sweeper (~97 deg, R = 38 m)
+    k += 0.026 * bell(s, 1310.0, 1440.0)
+    // Corner 9: tight right chicane (~95 deg, R = 33 m)
+    k -= 0.030 * bell(s, 1520.0, 1630.0)
+    // Corner 10: whip-left exit (~93 deg, R = 40 m)
+    k += 0.025 * bell(s, 1660.0, 1790.0)
+    // Corner 11: final right sweeper (~89 deg, R = 38 m)
+    k -= 0.026 * bell(s, 1880.0, 2000.0)
+    // Corner 12: final left sweeper into the finish straight (~82 deg, R = 45 m)
+    k += 0.022 * bell(s, 2070.0, 2200.0)
+    k
+}
+
+/// Precompute the centerline table anchored at s = 0 -> (0, 0), yaw = 0.
+fn course_new() -> Course {
+    let samples: Vec<RoadPoint> = []
+    for _ in 0..COURSE_SAMPLES { samples.push(RoadPoint {}) }
+    let zero_idx: u64 = ((-COURSE_START) / COURSE_STEP).round().to_u64()
+    samples[zero_idx] = RoadPoint { x: 0.0, z: 0.0, yaw: 0.0, kappa: curvature_of(0.0) }
+    // integrate forward from s = 0 using midpoint (RK2)
+    let i = zero_idx
+    while i + 1 < COURSE_SAMPLES.to_u64() {
+        let p = samples[i]
+        let s0 = COURSE_START + i.to_f32() * COURSE_STEP
+        let sm = s0 + COURSE_STEP * 0.5
+        let km = curvature_of(sm)
+        let ym = p.yaw + km * COURSE_STEP * 0.5
+        let x1 = p.x - ym.sin() * COURSE_STEP
+        let z1 = p.z - ym.cos() * COURSE_STEP
+        let y1 = p.yaw + km * COURSE_STEP
+        samples[i + 1] = RoadPoint { x: x1, z: z1, yaw: y1, kappa: curvature_of(s0 + COURSE_STEP) }
+        i += 1
+    }
+    // integrate backward from s = 0
+    let j = zero_idx
+    while j > 0 {
+        let p = samples[j]
+        let s0 = COURSE_START + j.to_f32() * COURSE_STEP
+        let sm = s0 - COURSE_STEP * 0.5
+        let km = curvature_of(sm)
+        let ym = p.yaw - km * COURSE_STEP * 0.5
+        let x1 = p.x + ym.sin() * COURSE_STEP
+        let z1 = p.z + ym.cos() * COURSE_STEP
+        let y1 = p.yaw - km * COURSE_STEP
+        samples[j - 1] = RoadPoint { x: x1, z: z1, yaw: y1, kappa: curvature_of(s0 - COURSE_STEP) }
+        j -= 1
+    }
+    Course { samples }
+}
+
+fn Course.at(c: Course, s: f32) -> RoadPoint {
+    let f = (s - COURSE_START) / COURSE_STEP
+    let last = (COURSE_SAMPLES - 1).to_f32()
+    if f <= 0.0 {
+        let p = c.samples[0]
+        let ds = s - COURSE_START
+        return RoadPoint { x: p.x - p.yaw.sin() * ds, z: p.z - p.yaw.cos() * ds, yaw: p.yaw, kappa: 0.0 }
+    }
+    if f >= last {
+        let p = c.samples[(COURSE_SAMPLES - 1).to_u64()]
+        let ds = s - COURSE_END
+        return RoadPoint { x: p.x - p.yaw.sin() * ds, z: p.z - p.yaw.cos() * ds, yaw: p.yaw, kappa: 0.0 }
+    }
+    let idx = f.floor().to_u64()
+    let t = f - idx.to_f32()
+    let a = c.samples[idx]
+    let b = c.samples[idx + 1]
+    RoadPoint {
+        x: a.x + (b.x - a.x) * t,
+        z: a.z + (b.z - a.z) * t,
+        yaw: a.yaw + (b.yaw - a.yaw) * t,
+        kappa: a.kappa + (b.kappa - a.kappa) * t,
+    }
+}
+
+/// Look 20..130 m ahead for the nearest upcoming curve: returns (peak_kappa, distance_to_peak).
+fn Course.ahead_curve(c: Course, s: f32) -> (f32, f32) {
+    let best_k: f32 = 0.0
+    let best_d: f32 = 0.0
+    let found = false
+    for step in 0..12u32 {
+        let dist = 20.0 + step.to_f32() * 10.0
+        let k = curvature_of(s + dist)
+        if !found {
+            if k.abs() > 0.0120 {
+                found = true
+                best_k = k
+                best_d = dist
+            }
+        } else if k * best_k <= 0.0 || k.abs() < 0.006 {
+            break
+        } else if k.abs() > best_k.abs() {
+            best_k = k
+            best_d = dist
+        }
+    }
+    (best_k, best_d)
+}
+
+/// Append a flat horizontal ribbon strip between two lateral offsets from s0 to s1.
+priv fn add_strip(mut m: kit.Mesh, c: Course, s_start: f32, s_end: f32, step: f32, lat_l: f32, lat_r: f32, y: f32, col_l: kit.Vec3, col_r: kit.Vec3) {
+    let count = ((s_end - s_start) / step).ceil().to_u32()
+    if count == 0 { return }
+    let up = kit.UP
+    let base = m.corners.len().to_u32()
+    for k in 0..=count {
+        let s = (s_start + k.to_f32() * step).min(s_end)
+        let pt = c.at(s)
+        let _ = m.painted(pt.world(lat_l, y), up, col_l)
+        let _ = m.painted(pt.world(lat_r, y), up, col_r)
+    }
+    for k in 0..count {
+        let a = base + k * 2
+        m.join(a, a + 1, a + 3)
+        m.join(a, a + 3, a + 2)
+    }
+}
+
+/// Append a raised rectangular kerb profile (top + two vertical sides) along the course.
+priv fn add_kerb(mut m: kit.Mesh, c: Course, s_start: f32, s_end: f32, step: f32, lat_l: f32, lat_r: f32, y0: f32, y1: f32, col: kit.Vec3) {
+    add_strip(mut m, c, s_start, s_end, step, lat_l, lat_r, y1, col, col)
+    let count = ((s_end - s_start) / step).ceil().to_u32()
+    if count == 0 { return }
+    // right vertical face (+right normal)
+    let base_r = m.corners.len().to_u32()
+    for k in 0..=count {
+        let s = (s_start + k.to_f32() * step).min(s_end)
+        let pt = c.at(s)
+        let n = pt.right()
+        let _ = m.painted(pt.world(lat_r, y0), n, col)
+        let _ = m.painted(pt.world(lat_r, y1), n, col)
+    }
+    for k in 0..count {
+        let a = base_r + k * 2
+        m.join(a, a + 2, a + 3)
+        m.join(a, a + 3, a + 1)
+    }
+    // left vertical face (-right normal)
+    let base_l = m.corners.len().to_u32()
+    for k in 0..=count {
+        let s = (s_start + k.to_f32() * step).min(s_end)
+        let pt = c.at(s)
+        let n = pt.right().times(-1.0)
+        let _ = m.painted(pt.world(lat_l, y0), n, col)
+        let _ = m.painted(pt.world(lat_l, y1), n, col)
+    }
+    for k in 0..count {
+        let a = base_l + k * 2
+        m.join(a, a + 1, a + 3)
+        m.join(a, a + 3, a + 2)
+    }
+}
+
+/// Build the 5 static curved boulevard meshes once at startup.
+fn course_meshes(c: Course) -> Vec<kit.Mesh> {
+    let s0 = COURSE_START
+    let s1 = COURSE_END
+    let step: f32 = 4.0
+
+    // 0: Wet asphalt main & far carriageways with subtle gutter shading
+    let asphalt = kit.Mesh.new()
+    asphalt.called("asphalt")
+    let tarmac = kit.rgb(ASPHALT).light()
+    let gutter = kit.rgb(0x111318).light()
+    let sheen = kit.rgb(0x1A1D24).light()
+    // main 4-lane carriageway: gutter | main tarmac | gutter
+    add_strip(mut asphalt, c, s0, s1, step, -ROAD_HALF, -6.62, 0.0, gutter, tarmac)
+    add_strip(mut asphalt, c, s0, s1, step, -6.62, 6.62, 0.0, tarmac, tarmac)
+    add_strip(mut asphalt, c, s0, s1, step, 6.62, ROAD_HALF, 0.0, tarmac, gutter)
+    // subtle polished wear strips down each lane
+    for l in 0..LANES {
+        let lx = lane_x(l)
+        add_strip(mut asphalt, c, s0, s1, step, lx - 1.0, lx + 1.0, 0.004, sheen, sheen)
+    }
+    // opposite carriageway (-16.4 to -9.2)
+    add_strip(mut asphalt, c, s0, s1, step, -16.4, -15.8, 0.0, gutter, tarmac)
+    add_strip(mut asphalt, c, s0, s1, step, -15.8, -9.8, 0.0, tarmac, tarmac)
+    add_strip(mut asphalt, c, s0, s1, step, -9.8, -9.2, 0.0, tarmac, gutter)
+
+    // 1: Weathered limestone median, sidewalks and raised kerbs
+    let paving = kit.Mesh.new()
+    paving.called("paving")
+    let stone = kit.rgb(PAVING).light()
+    let kerb_c = kit.rgb(0xA6A197).light()
+    add_strip(mut paving, c, s0, s1, step, -9.2, -7.2, 0.02, stone, stone)
+    add_strip(mut paving, c, s0, s1, step, 7.2, 12.6, 0.04, stone, stone)
+    add_strip(mut paving, c, s0, s1, step, -21.8, -16.4, 0.04, stone, stone)
+    for kx in [7.3f32, -7.3, -9.1, -16.45] {
+        add_kerb(mut paving, c, s0, s1, step, kx - 0.16, kx + 0.16, 0.0, 0.16, kerb_c)
+    }
+
+    // 2: Lush grass verges extending well beyond the buildings
+    let grass = kit.Mesh.new()
+    grass.called("grass")
+    let g_col = kit.rgb(0x3D4C32).light()
+    let g_far = kit.rgb(0x2E3B25).light()
+    add_strip(mut grass, c, s0, s1, 4.0, 12.4, 28.0, -0.05, g_col, g_far)
+    add_strip(mut grass, c, s0, s1, 4.0, -28.0, -21.6, -0.05, g_far, g_col)
+
+    // 3: Crisp solid edge lines & dashed lane dividers
+    let lines = kit.Mesh.new()
+    lines.called("lines")
+    let amber = kit.rgb(0xE8B44C).light()
+    let white = kit.rgb(0xECE8DC).light()
+    add_strip(mut lines, c, s0, s1, step, -7.08, -6.92, 0.008, amber, amber)
+    add_strip(mut lines, c, s0, s1, step, 6.92, 7.08, 0.008, white, white)
+    add_strip(mut lines, c, s0, s1, step, -9.48, -9.32, 0.008, amber, amber)
+    add_strip(mut lines, c, s0, s1, step, -16.08, -15.92, 0.008, white, white)
+    // dashed lane lines every 9 m (3.2 m dash)
+    let dash_s = s0
+    while dash_s + 3.2 <= s1 {
+        for lx in [-LANE_W, 0.0f32, LANE_W] {
+            add_strip(mut lines, c, dash_s, dash_s + 3.2, 3.2, lx - 0.075, lx + 0.075, 0.009, white, white)
+        }
+        add_strip(mut lines, c, dash_s, dash_s + 3.2, 3.2, -12.77, -12.63, 0.009, white, white)
+        dash_s += 9.0
+    }
+
+    // 4: Asphalt-style red-and-white racing apex rumble curbs on every curve
+    let curbs = kit.Mesh.new()
+    curbs.called("curbs")
+    let red_c = kit.rgb(0xD83428).light()
+    let wht_c = kit.rgb(0xF0ECE0).light()
+    let cs = s0
+    let stripe: u32 = 0
+    while cs + 3.0 <= s1 {
+        let k = curvature_of(cs + 1.5).abs()
+        if k > 0.0080 {
+            let col = if (stripe & 1) == 0 { red_c } else { wht_c }
+            add_kerb(mut curbs, c, cs, cs + 3.0, 3.0, -7.24, -6.82, 0.0, 0.055, col)
+            add_kerb(mut curbs, c, cs, cs + 3.0, 3.0, 6.82, 7.24, 0.0, 0.055, col)
+        }
+        cs += 3.0
+        stripe += 1
+    }
+
+    [asphalt, paving, grass, lines, curbs]
+}

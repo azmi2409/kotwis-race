@@ -61,16 +61,16 @@ function foil(x0, x1, y, z, chord, thick, pitch) {
 const twill = (p, cell = 0.02) => ((floor(p[0] / cell + p[2] / cell) + floor(p[1] / cell)) & 1);
 export const carbon = (p) => { const t = twill(p), f = noise(p[0] * 300, p[1] * 300, p[2] * 300); return { c: blend(hex(0x0b0c0e), hex(0x2d3036), t * 0.65 + f * 0.1), r: 0.3 + 0.12 * t, m: 0.35, h: t * 0.0005 }; };
 const mesh = (p, k, cell = 0.018) => { const i = floor(p[1] / cell), a = (p[0] / cell + (i & 1) * 0.5) % 1, b = (p[1] / cell) % 1, d = hypot((a + 1) % 1 - 0.5, (b + 1) % 1 - 0.5); const hole = ease(0.3, 0.2, d); return { c: blend(hex(0x2a2d32), hex(0x040405), hole).map((v) => v), r: 0.55, m: 0.5, h: -0.012 * k - 0.004 * hole * k, o: 1 - 0.7 * k * hole }; };
-/** Metallic clearcoat: flake in the colour, a very smooth, slightly metallic surface that mirrors the sky. */
-export const coat = (col, p) => { const f = noise(p[0] * 260, p[1] * 260, p[2] * 260), g = noise(p[0] * 900 + 5, p[1] * 900, p[2] * 900), peel = billows(p[0] * 70, p[1] * 70, p[2] * 70, 2); return { c: col.map((v) => clamp(v * (0.9 + 0.13 * f + 0.05 * g))), r: 0.17 + 0.05 * f, m: 0.6 + 0.2 * g, h: (peel - 0.5) * 0.00025 }; };
+/** Metallic clearcoat: flake in the colour, a very smooth, glossy metallic surface that mirrors the sky and streetlamps. */
+export const coat = (col, p) => { const f = noise(p[0] * 260, p[1] * 260, p[2] * 260), g = noise(p[0] * 900 + 5, p[1] * 900, p[2] * 900), peel = billows(p[0] * 70, p[1] * 70, p[2] * 70, 2); return { c: col.map((v) => clamp(v * (0.90 + 0.13 * f + 0.06 * g))), r: 0.09 + 0.04 * f, m: 0.74 + 0.16 * g, h: (peel - 0.5) * 0.0002 }; };
 export const black = (p) => ({ c: hex(0x0c0d0f), r: 0.85, m: 0, h: 0 });
 /** Textured black plastic for bumpers and sills of everyday cars. */
 export const plastic = (p) => { const f = noise(p[0] * 500, p[1] * 500, p[2] * 500); return { c: hex(0x141517).map((v) => v * (0.9 + 0.2 * f)), r: 0.75, m: 0, h: f * 0.0002 }; };
 /** A grille of horizontal black slats with deep gaps between them. */
 export const slats = (p) => { const s = 0.5 + 0.5 * sin(p[1] * 110); return { c: blend(hex(0x020203), hex(0x1c1e21), s), r: 0.6, m: 0.1, h: -0.004 * (1 - s), o: 0.5 + 0.5 * s }; };
 /** Plain solid (non metallic) paint, for vans and fleet cars. */
-export const solid = (col, p) => { const f = noise(p[0] * 200, p[1] * 200, p[2] * 200); return { c: col.map((v) => clamp(v * (0.94 + 0.06 * f))), r: 0.38 + 0.05 * f, m: 0, h: 0 }; };
-const glassLook = (p) => { const f = noise(p[0] * 6, p[1] * 6, p[2] * 6); return { c: blend(hex(0x0a1218), hex(0x1b2a34), f * 0.5), r: 0.04, m: 0.55, h: 0 }; };
+export const solid = (col, p) => { const f = noise(p[0] * 200, p[1] * 200, p[2] * 200); return { c: col.map((v) => clamp(v * (0.94 + 0.06 * f))), r: 0.34 + 0.05 * f, m: 0.08, h: 0 }; };
+const glassLook = (p) => { const f = noise(p[0] * 6, p[1] * 6, p[2] * 6); return { c: blend(hex(0x060b12), hex(0x12202c), f * 0.45), r: 0.02, m: 0.78, h: 0 }; };
 
 /** Everything that is the same on every car. `spec` (see supercar.mjs) says what makes this one. */
 export function buildCar(spec) {
@@ -82,9 +82,9 @@ export function buildCar(spec) {
   const caliper = m.stuff('brake_caliper_paint', { color: spec.caliper ?? 0xd01414, rough: 0.35, metal: 0.2 });
   const dark = m.stuff('wheel_well_black', { color: 0x0a0a0b, rough: 0.9 });
   const lens = m.stuff('headlamp_lens_smoked', { color: 0x14181d, rough: 0.05, metal: 0.4 });
-  const headLed = m.stuff('headlamp_led_glow', { color: 0xfff0d8, glow: 1.5 });
-  const tailLed = m.stuff('taillight_led_glow', { color: 0xff1a0e, glow: 1.8 });
-  const steel = m.stuff('exhaust_steel', { color: 0xb8bcc2, rough: 0.3, metal: 1 });
+  const headLed = m.stuff('headlamp_led_glow', { color: 0xfff4e0, glow: 2.6 });
+  const tailLed = m.stuff('taillight_led_glow', { color: 0xff1c10, glow: 2.4 });
+  const steel = m.stuff('exhaust_steel', { color: 0xb8c4d2, rough: 0.22, metal: 1 });
 
   // ---- body and cabin
   const arches = spec.wheels.map((w) => ({ z: w.z, y: w.r, ra: w.r + 0.055, inner: w.x - w.w / 2 - 0.02 }));
@@ -120,8 +120,12 @@ export function buildCar(spec) {
     const l = coat_(paint, p);
     return l;
   });
-  // carbon splitter, diffuser, side skirts, mirrors
+  // carbon splitter, diffuser, side skirts, mirrors, and optional diffuser strakes
   for (const s of spec.carbonParts ?? []) skin.sheet(s.at, s.grid, s.px, (u, v, p) => (s.look ?? trim)(p));
+  if (spec.diffuserFins) {
+    const finMat = m.stuff('diffuser_carbon', { color: 0x16181c, rough: 0.34, metal: 0.35 });
+    for (const f of spec.diffuserFins) finMat.sheet(blob([f.x, f.y, f.z], [0.011, f.h ?? 0.07, f.l ?? 0.14], 0.35, 0.45), 10, 6);
+  }
   for (const s of spec.paintParts ?? []) skin.sheet(s.at, s.grid, s.px, (u, v, p) => coat_(paint, p));
   // ---- wing
   if (spec.wing) {

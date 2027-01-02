@@ -83,16 +83,26 @@ if (which === 'median') {
   for (const s of [-1, 1]) slab(skin, [0, 0.2, s * 3.92], [1.28, 0.4, 0.16], kerb, { dens: 24, skip: ['ny'] });
   slab(skin, [0, 0.17, 0], [1.28, 0.34, 7.68], soil, { dens: 28, skip: ['px', 'nx', 'pz', 'nz'], denses: { ny: 2 } });
   const rnd = dice(3);
-  const leaf = (p, n) => {
-    const f = noise(p[0] * 30, p[1] * 30, p[2] * 30), g = noise(p[0] * 90, p[1] * 90, p[2] * 90), hole = ease(0.66, 0.78, g);
-    return { c: blend(hex(0x2d5a1e), hex(0x6b9a3a), f * 0.7 + 0.2 * n[1]).map((v) => v * (1 - 0.55 * hole)), r: 0.7, m: 0, h: f * 0.03 + g * 0.01, o: 1 - 0.5 * hole };
+  const leaf = (p, n, tint = 0.0) => {
+    const f = noise(p[0] * 26, p[1] * 26, p[2] * 26), g = noise(p[0] * 84, p[1] * 84, p[2] * 84), hole = ease(0.62, 0.76, g);
+    const base = blend(hex(0x1f4518), hex(0x527f2a), f * 0.7 + 0.22 * n[1]);
+    const warm = blend(base, hex(0x7c8f32), tint * 0.45);
+    return { c: warm.map((v) => v * (1 - 0.58 * hole)), r: 0.76, m: 0, h: f * 0.035 + g * 0.012, o: 1 - 0.55 * hole };
   };
-  for (let i = 0; i < 9; i++) {
-    if (i === 4) continue;   // the middle is left open for a palm.glb planted at (0, 0.34, 0)
-    const z = -3.4 + i * 0.85, r = 0.38 + rnd() * 0.08, c = [(rnd() - 0.5) * 0.15, 0.34 + r * 0.7, z];
-    const bush = (u, v) => { const a = u * tau, b = mix(0.02, PI - 0.02, v), k = 1 + 0.25 * (billows(cos(a) * sin(b) * 2 + i * 3, cos(b) * 2, sin(a) * sin(b) * 2, 3) - 0.5); return [c[0] + r * k * cos(a) * sin(b), c[1] + r * 0.7 * k * cos(b), c[2] + r * k * sin(a) * sin(b)]; };
-    bush.middle = () => c;
-    skin.sheet(bush, [20, 12], [120, 60], (u, v, p, n) => leaf(p, n));
+  // Layered, organic tropical hedge clusters instead of uniform round balls
+  for (let i = 0; i < 10; i++) {
+    if (i === 4 || i === 5) continue;   // open centre for palm.glb
+    const z = -3.45 + i * 0.76 + (rnd() - 0.5) * 0.14;
+    const rx = 0.46 + rnd() * 0.12, ry = 0.28 + rnd() * 0.22, rz = 0.48 + rnd() * 0.16;
+    const cx = (rnd() - 0.5) * 0.18, cy = 0.30 + ry * 0.65, tint = rnd();
+    const bush = (u, v) => {
+      const a = u * tau, b = mix(0.03, PI - 0.03, v);
+      const sx = cos(a) * sin(b), sy = cos(b), sz = sin(a) * sin(b);
+      const k = 1 + 0.34 * (billows(sx * 2.4 + i * 3.7, sy * 2.4, sz * 2.4, 3) - 0.5);
+      return [cx + rx * k * sx, cy + ry * k * sy, z + rz * k * sz];
+    };
+    bush.middle = () => [cx, cy, z];
+    skin.sheet(bush, [20, 12], [110, 56], (u, v, p, n) => leaf(p, n, tint));
   }
   m.save(process.cwd(), { far: 0.9, dark: 0.55, ground: 0 });
 }

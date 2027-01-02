@@ -42,7 +42,9 @@ struct Stage {
     was: Pose
     now: Pose
     speed_before: f32 = 0.0
+    top_speed: f32 = 0.0
     cam_x: f32 = 0.0
+    cam_roll: f32 = 0.0
     lens: f32 = 50.0
     seen_before: kit.Camera
     seen: kit.Camera
@@ -75,13 +77,12 @@ fn Stage.camera(s: Stage, k: f32, calm: bool) -> kit.Camera {
     if calm { s.calm_before.mix(s.calm, k.clamp(0.0, 1.0)) } else { s.seen_before.mix(s.seen, k.clamp(0.0, 1.0)) }
 }
 
-/// The title: the car stands in the middle of the road, and the camera goes slowly round its front, with the car in the
-/// right half of the picture and the words in the left.
+/// The title: the car stands in the boulevard, framed completely in the right showcase half at a low 3/4 hero angle.
 fn menu_camera(t: f32, car: u32) -> kit.Camera {
-    let a = 0.62 + 0.18 * (t * 0.35).sin()
-    let (far, high) = if car == 0 { (9.4f32, 1.3f32) } else { (9.8f32, 1.2f32) }
+    let a = 0.54 + 0.16 * (t * 0.32).sin()
+    let (far, high) = if car == 0 { (7.5f32, 1.15f32) } else { (7.9f32, 1.08f32) }
     let at = kit.vec3(lane_x(2), 0.0, 0.0)
-    kit.camera_beside(at.plus(kit.vec3(far * a.sin(), high, -far * a.cos())), at.plus(kit.vec3(0.0, 0.55, 0.0)), 42.0, 0.5)
+    kit.camera_beside(at.plus(kit.vec3(far * a.sin(), high, -far * a.cos())), at.plus(kit.vec3(0.0, 0.52, 0.0)), 44.0, 0.24)
 }
 
 /// One step of the camera and of the car's body, after the rules.
@@ -91,36 +92,39 @@ fn look(mut g: Play) {
     s.was = s.now
     let t = s.clock.to_f32() * kit.STEP
     let playing = g.state == .Playing
+    if playing && g.speed > s.top_speed { s.top_speed = g.speed }
     let slide = g.vx / lat_max_of(g.car)
     let brake = playing && (g.held & kit.holding([BRAKE])) != 0
     // drifting: brake and steer together and the nose swings further than the car goes
-    let swing = if brake { 1.0 + (slide.abs() * 2.5).min(1.0) * 1.7 } else { 1.0 }
+    let swing = if brake { 1.0 + (slide.abs() * 2.5).min(1.0) * 1.85 } else { 1.0 }
     let acc = (g.speed - s.speed_before) / kit.STEP
     s.speed_before = g.speed
     s.now.d = g.d
     s.now.x = g.x
-    s.now.yaw += (-slide * 0.20 * swing - s.now.yaw) * 0.22
-    s.now.roll += (slide * 0.05 * swing - s.now.roll) * 0.18
-    s.now.pitch += ((acc * 0.0011).clamp(-0.04, 0.05) - s.now.pitch) * 0.12
+    s.now.yaw += (-slide * 0.22 * swing - s.now.yaw) * 0.22
+    s.now.roll += (slide * 0.055 * swing - s.now.roll) * 0.18
+    s.now.pitch += ((acc * 0.0012).clamp(-0.045, 0.055) - s.now.pitch) * 0.14
 
     let over = g.state == .Won || g.state == .Lost
-    let end = if over { soft(0.0, 150.0, s.since(s.ended).to_f32()) } else { 0.0 }
-    s.cam_x += (g.x * 0.60 - s.cam_x) * 0.10
-    let want = 54.0 + g.speed * 0.22 + 14.0 * g.surge + (if g.burning { 6.0f32 } else { 0.0 })
-    s.lens += (want - s.lens) * 0.10
-    let eye = kit.vec3(s.cam_x + 5.5 * end, 2.25 + 0.6 * end, -g.d + 7.6 + g.speed * 0.02 + 3.0 * end)
-    let aim = kit.vec3(g.x * 0.45, 0.95, -g.d - 14.0).mix(kit.vec3(g.x, 0.9, -g.d), end)
+    let end = if over { soft(0.0, 140.0, s.since(s.ended).to_f32()) } else { 0.0 }
+    s.cam_x += (g.x * 0.66 - s.cam_x) * 0.12
+    s.cam_roll += (slide * 0.028 * (if brake { 1.6f32 } else { 1.0 }) - s.cam_roll) * 0.10
+    let want = 56.0 + g.speed * 0.25 + 15.0 * g.surge + (if g.burning { 8.0f32 } else { 0.0 })
+    s.lens += (want - s.lens) * 0.12
+    let dip = if brake { -0.10f32 } else if g.burning { -0.06 } else { 0.0 }
+    let eye = kit.vec3(s.cam_x + 4.8 * end, 1.90 + dip + 0.65 * end, -g.d + 6.35 + g.speed * 0.018 + 3.2 * end)
+    let aim = kit.vec3(g.x * 0.50, 0.86, -g.d - 16.0).mix(kit.vec3(g.x, 0.86, -g.d), end)
     let chase = kit.camera(eye, aim, s.lens)
     let menu = menu_camera(t, g.car)
-    let glide = soft(0.0, 80.0, s.since(s.began).to_f32())
+    let glide = soft(0.0, 42.0, s.since(s.began).to_f32())
     let base = if g.state == .Menu { menu } else { menu.mix(chase, glide) }
     s.seen_before = s.seen
     s.calm_before = s.calm
     s.calm = base
-    // a knock shakes the picture a little, and the harder the faster it goes
+    // a knock shakes the picture, and nitro/shockwave adds high-speed vibration
     let hit = (1.0 - s.since(s.crashed).to_f32() / 30.0).max(0.0)
-    let shake = hit * hit * 0.20 + if g.burning { 0.012f32 } else { 0.0 }
-    let off = kit.vec3(shake * (t * 71.0).sin(), shake * (t * 93.0).cos(), 0.0)
+    let shake = hit * hit * 0.24 + (if g.burning { 0.018f32 } else { 0.0 }) + g.surge * 0.025
+    let off = kit.vec3(shake * (t * 73.0).sin(), shake * (t * 97.0).cos(), 0.0)
     s.seen = base
     s.seen.at = base.at.plus(off)
     g.show = s

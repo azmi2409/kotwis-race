@@ -115,7 +115,8 @@ impl kit.Game for Play {
     }
 
     fn meshes(_level: u32) -> Vec<kit.Mesh> { [] }
-    fn decals() -> bool { false }
+    fn decals() -> bool { true }
+    fn filters() -> bool { true }
     fn start(seed: u64, level: u32) -> Self { begins(seed, level, 0, 0) }
 
     fn step(mut g: Self, i: kit.Input, mut s: kit.Sound) {

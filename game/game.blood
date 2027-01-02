@@ -304,9 +304,9 @@ fn drive(mut g: Play, i: kit.Input) {
     // --- Drift state machine ---
     if !playing || g.stun > 0 || g.speed < DRIFT_MIN_SPEED {
         end_drift(mut g)
-    } else if want_nitro && g.drifting {
-        // Asphalt nitro-exit: hitting nitro mid-drift snaps straight with immediate traction boost
-        end_drift(mut g)
+    } else if want_nitro {
+        // Asphalt nitro-exit: holding nitro with charge ends any drift and prevents re-initiating while boosting
+        if g.drifting { end_drift(mut g) }
     } else if !g.drifting {
         // Initiate drift: Brake + Steer (classic Asphalt kick-out)
         if braking && steer.abs() > 0.1 {

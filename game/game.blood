@@ -348,7 +348,12 @@ fn drive(mut g: Play, i: kit.Input) {
         let into = steer * g.drift_dir
         let drift_turn = g.drift_dir * (0.18 + 0.85 * into.clamp(-0.85, 1.0)) * rate * 1.35
         g.heading += drift_turn * stun_k * kit.STEP
-        let target_slip = g.drift_dir * (0.34 + 0.24 * into.clamp(-0.4, 1.0))
+        let slip_mag = if into < 0.0 {
+            (0.34 + 0.34 * into).max(0.0)
+        } else {
+            0.34 + 0.24 * into
+        }
+        let target_slip = g.drift_dir * slip_mag
         g.drift_angle = approach(g.drift_angle, target_slip, 2.8 * kit.STEP)
     } else {
         // Grip steering with smooth self-centering on straights

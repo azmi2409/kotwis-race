@@ -143,7 +143,7 @@ fn Course.ahead_curve(c: Course, s: f32) -> (f32, f32) {
         let dist = 20.0 + step.to_f32() * 10.0
         let k = curvature_of(s + dist)
         if !found {
-            if k.abs() > 0.010 {
+            if k.abs() > 0.0120 {
                 found = true
                 best_k = k
                 best_d = dist

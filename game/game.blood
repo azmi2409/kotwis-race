@@ -407,7 +407,7 @@ fn drive(mut g: Play, i: kit.Input) {
         end_drift(mut g)
         if playing && g.ghost == 0 { crash(mut g, -side) }
     }
-    if !playing { return }
+    if g.state != .Playing { return }
 
     // the pads: the one that was crossed in this step
     while g.next_pad < g.track.pads.len() && g.track.pads[g.next_pad].d <= g.d {

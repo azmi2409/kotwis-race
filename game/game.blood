@@ -389,7 +389,7 @@ fn drive(mut g: Play, i: kit.Input) {
     if g.burning { g.nitro = (g.nitro - drain_of(g.car)).max(0.0) }
 
     // --- Integrate curved-road position (Frenet-Serret arc length) ---
-    let metric = (1.0 - g.x * kappa).clamp(0.65, 1.55)
+    let metric = (1.0 + g.x * kappa).clamp(0.65, 1.55)
     let ds = (g.speed * g.heading.cos() / metric) * kit.STEP
     g.vx = g.speed * g.heading.sin()
     g.x += g.vx * kit.STEP

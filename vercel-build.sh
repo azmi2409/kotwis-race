@@ -1,12 +1,19 @@
 #!/bin/sh
 # Builds the game with ORC BLOOD inside Vercel's Linux x86-64 build container.
-# The pinned toolchain (Blood, clang/wasm-ld, Playwright, headless Chrome, ~480 MB)
-# and the orc CLI clone live in .vercel/cache, which Vercel restores between builds.
+# Blood refuses a cache inside the checkout, so the live toolchain lives in /tmp,
+# and is copied in and out of .vercel/cache (which Vercel restores between builds).
 set -eu
 
 ORC_COMMIT=2d86ae292deafc0991ae6732c1bdc34f3b495525   # ORC BLOOD 0.12.0, matches engine/sums.json
-export ORC_HOME="$PWD/.vercel/cache/orc-home"
+LIVE=/tmp/orc-home
+STORE="$PWD/.vercel/cache/orc-home"
 CLI=.vercel/cache/orc-blood
+export ORC_HOME="$LIVE"
+
+# restore the cached toolchain (~1 GB) if an earlier build left one
+if [ -d "$STORE/blood-0.0.26" ] || [ -d "$STORE" ]; then
+  mkdir -p "$LIVE" && cp -a "$STORE"/. "$LIVE"/ 2>/dev/null || true
+fi
 
 # headless Chrome's runtime libraries (Amazon Linux), needed by the render check
 if command -v dnf >/dev/null 2>&1; then
@@ -22,3 +29,7 @@ fi
 
 node "$CLI/cli/orc.mjs" doctor --install
 node "$CLI/cli/orc.mjs" publish
+
+# keep the fetched toolchain for the next build; drop Blood's compile cache (big, little use)
+rm -rf "$LIVE/cache"
+mkdir -p "$STORE" && cp -a "$LIVE"/. "$STORE"/

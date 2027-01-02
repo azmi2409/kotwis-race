@@ -64,7 +64,9 @@ fn track_of(seed: u64) -> Track {
         t.rows.push(Row { d, free })
         if d >= next_pad {
             t.pads.push(Pad { d, lane: path })
-            next_pad += 250.0 + r.range_f32(0.0, 150.0)
+            // measure the next gap from the row the pad is really on: the rows are 44 to 70 metres
+            // apart, and a target measured from the target would let that slack eat the next gap
+            next_pad = d + 250.0 + r.range_f32(0.0, 100.0)
         }
         d += gap_of(tier) + r.range_f32(0.0, 10.0)
     }

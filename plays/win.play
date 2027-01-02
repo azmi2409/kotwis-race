@@ -45,48 +45,33 @@ wait 2
 hold right 1
 wait 1
 hold right 15
-wait 91
-hold left 16
+wait 92
+hold nitro 8
+wait 203
+hold left+nitro 2
+hold left 14
 wait 7
 hold left 1
-wait 80
+wait 342
+hold left 17
+wait 655
 hold right 16
 wait 6
 hold right 1
-wait 79
-hold right+nitro 3
-hold right 14
-wait 173
+wait 50
+hold right 17
+wait 374
+hold right 17
+wait 37
 hold left 16
 wait 4
 hold left 1
-wait 68
+wait 171
 hold left 16
 wait 3
 hold left 1
 hold right 10
-wait 57
-hold left 16
-wait 5
-hold left 1
-wait 570
-hold right 17
-wait 65
-hold right 17
-wait 57
-hold right 17
-wait 416
-hold left 16
-wait 2
-hold left 1
-hold right 12
-wait 161
-hold left 16
-wait 4
-hold left 1
-wait 163
-hold right 17
-wait 163
+wait 319
 expect state = won
 wait 2s
 expect state = won

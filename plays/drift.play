@@ -1,0 +1,25 @@
+# Verify real road curvature, brake+steer drift initiation, slip angle, nitro charge, and drift banking
+seed 1
+level medium
+hold begin 1
+# Set up on the outer-left racing line before Corner 1 (sweeping right curve, s = 90..210m)
+wait 230
+hold left 25
+wait 40
+expect curvature < -0.015
+# Kick out into a right-hand Asphalt drift with Brake + Right, hold apex, then counter-steer cleanly
+hold brake+right 10
+hold brake 24
+hold brake+left 6
+hold brake 14
+expect drifting = true
+expect drift_angle > 0.15
+expect drift_dist > 20
+expect nitro > 65
+# Release brake to exit drift smoothly and bank it
+hold left 8
+wait 22
+expect drifting = false
+expect drifts >= 1
+expect drift_total >= 20
+expect crashes = 0

@@ -195,9 +195,10 @@ pub fn SkillTree.load(mut t: SkillTree, prefix: str, saved: Saved, max_points: u
             let .Some(j) = t.index(req) else { return }
             if ranks[j] == 0 { return }
         }
+        // Nobody can have two that name each other. Where only one names the other, a player may take that one first and the other after it.
         for ex in t.nodes[i].excludes {
-            let r = if t.index(ex) is .Some(j) { ranks[j] } else { 0 }
-            if r != 0 { return }
+            let .Some(j) = t.index(ex) else { continue }
+            if ranks[j] != 0 && t.nodes[j].excludes.contains(t.nodes[i].id) { return }
         }
     }
     t.ranks = ranks

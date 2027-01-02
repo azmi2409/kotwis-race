@@ -205,7 +205,10 @@ pub fn HingeDoor.save(d: HingeDoor, prefix: str, mut out: Save) {
     out.number("$prefix.spin", d.spin)
     if d.target is .Some(to) { out.number("$prefix.goal", to) }
     out.flag("$prefix.locked", d.locked)
-    out.number("$prefix.lock_hp", d.lock_hp)
+    // a save keeps no endless number, so that is said in a field of its own. An older version reads the 0, and then too only a key helps
+    let endless = d.lock_hp == std.f32.INFINITY
+    out.number("$prefix.lock_hp", if endless { 0.0 } else { d.lock_hp })
+    if endless { out.flag("$prefix.endless", true) }
     out.flag("$prefix.breached", d.breached)
     out.flag("$prefix.tried", d.tried)
 }
@@ -225,7 +228,12 @@ pub fn HingeDoor.load(mut d: HingeDoor, prefix: str, saved: Saved) {
         let .Some(goal) = saved.number("$prefix.goal", n.min_angle, n.max_angle) else { return }
         n.target = .Some(goal)
     }
-    d = HingeDoor { angle, spin, locked, lock_hp, breached, tried, slammed: false, held: false, ..n }
+    let lock = lock_hp
+    if saved.fields.get_cloned("$prefix.endless").is_some() {
+        let .Some(endless) = saved.flag("$prefix.endless") else { return }
+        if endless { lock = std.f32.INFINITY }
+    }
+    d = HingeDoor { angle, spin, locked, lock_hp: lock, breached, tried, slammed: false, held: false, ..n }
 }
 
 priv fn HingeDoor.leaf(d: HingeDoor) -> (HingeDoor, f32) {

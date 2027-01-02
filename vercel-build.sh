@@ -4,14 +4,14 @@
 # and is copied in and out of .vercel/cache (which Vercel restores between builds).
 set -eu
 
-ORC_COMMIT=2d86ae292deafc0991ae6732c1bdc34f3b495525   # ORC BLOOD 0.12.0, matches engine/sums.json
+ORC_COMMIT=cb6e6ec2c7939c0387eb5b942c926c4928fe5c80   # ORC BLOOD 0.13.1, matches engine/sums.json
 LIVE=/tmp/orc-home
 STORE="$PWD/.vercel/cache/orc-home"
 CLI=.vercel/cache/orc-blood
 export ORC_HOME="$LIVE"
 
 # restore the cached toolchain (~1 GB) if an earlier build left one
-if [ -d "$STORE/blood-0.0.26" ] || [ -d "$STORE" ]; then
+if [ -d "$STORE/blood-0.0.29" ] || [ -d "$STORE" ]; then
   mkdir -p "$LIVE" && cp -a "$STORE"/. "$LIVE"/ 2>/dev/null || true
 fi
 

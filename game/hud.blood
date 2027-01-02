@@ -122,25 +122,26 @@ fn hud(mut w: kit.Words, g: Play) {
     w.box(.BottomLeft, 5.8, 4.8, 36.8, 1.5, 0.6, pearl.faded(0.15))
     w.bar(.BottomLeft, 5.8, 4.8, 36.8, 1.5, rpm, rpm_col)
 
-    // BOTTOM-CENTER: Wide Segmented Nitro Gauge
+    // BOTTOM-RIGHT: Segmented Nitro Gauge (anchored right so square/portrait screens keep a clean gap from the speedometer)
     let low = g.nitro < 15.0
     let nitro_col = if g.surge > 0.15 { kit.rgb(0xB8F8FF) } else if g.burning { blue } else if low { red } else { aqua }
     let nitro_label = if g.surge > 0.15 { "SHOCKWAVE" } else if g.burning { "NITRO BOOST" } else if low { "LOW NITRO" } else { "NITRO" }
-    w.box(.Bottom, 0.0, 2.8, 50.0, 10.6, 1.8, ink.faded(0.74))
-    w.text(.Bottom, 0.0, 9.0, 3.4, nitro_col, nitro_label)
-    w.box(.Bottom, 0.0, 4.6, 44.0, 2.4, 0.8, pearl.faded(0.14))
-    w.bar(.Bottom, 0.0, 4.6, 44.0, 2.4, g.nitro / NITRO_MAX, nitro_col)
+    w.box(.BottomRight, 3.0, 2.8, 46.0, 10.6, 1.8, ink.faded(0.74))
+    w.box(.BottomRight, 3.0, 2.8, 46.0, 0.7, 0.35, nitro_col)
+    w.text(.BottomRight, 5.8, 9.0, 3.4, nitro_col, nitro_label)
+    w.box(.BottomRight, 5.8, 4.6, 40.4, 2.4, 0.8, pearl.faded(0.14))
+    w.bar(.BottomRight, 5.8, 4.6, 40.4, 2.4, g.nitro / NITRO_MAX, nitro_col)
     // subtle 33% / 66% segment dividers
-    w.box(.Bottom, -7.3, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
-    w.box(.Bottom, 7.3, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
+    w.box(.BottomRight, 19.2, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
+    w.box(.BottomRight, 32.6, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
 
     if g.state == .Playing {
-        // live drift badge when actively sliding
+        // live drift badge when actively sliding (above the nitro pod)
         let braking = (g.held & kit.holding([BRAKE])) != 0
         if braking && g.vx.abs() > 2.5 {
-            w.box(.BottomRight, 3.0, 2.8, 22.0, 6.2, 1.4, ink.faded(0.72))
-            w.box(.BottomRight, 3.0, 2.8, 0.8, 6.2, 0.4, aqua)
-            w.text(.BottomRight, 6.0, 4.2, 3.6, aqua, "DRIFTING")
+            w.box(.BottomRight, 3.0, 14.8, 22.0, 6.2, 1.4, ink.faded(0.72))
+            w.box(.BottomRight, 3.0, 14.8, 0.8, 6.2, 0.4, aqua)
+            w.text(.BottomRight, 6.0, 16.2, 3.6, aqua, "DRIFTING")
         }
 
         // dynamic Asphalt center callouts
@@ -169,11 +170,11 @@ fn hud(mut w: kit.Words, g: Play) {
             w.box(.Middle, 0.0, -34.0, 34.0, 6.4, 1.4, ink.faded(0.66 * k))
             w.text(.Middle, 0.0, -34.0, 5.6, gold.faded(k), "TIER $tier")
         }
-        // compact fading controls hint in bottom-right so it never blocks the road ahead
+        // compact fading controls hint above the nitro pod so it never overlaps gauges or blocks the road
         if g.ticks < 220 {
             let k = 1.0 - soft(160.0, 220.0, g.ticks.to_f32())
-            w.box(.BottomRight, 3.0, 2.8, 42.0, 5.8, 1.4, ink.faded(0.62 * k))
-            w.text(.BottomRight, 5.2, 4.0, 3.1, pearl.faded(0.88 * k), "A D Steer  •  W Nitro  •  S Drift")
+            w.box(.BottomRight, 3.0, 14.8, 42.0, 5.8, 1.4, ink.faded(0.62 * k))
+            w.text(.BottomRight, 5.2, 16.0, 3.1, pearl.faded(0.88 * k), "A D Steer  •  W Nitro  •  S Drift")
         }
         return
     }

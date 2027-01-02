@@ -1,5 +1,6 @@
-/// The road, the city beside it, the cars and the light. The numbers of the models are their places in `about`:
-/// 0 supercar, 1 coupe, 2 sedan, 3 SUV, 4 van, 5 archway, 6 palm, 7 median planter, 8 ruko, 9 lamp, 10 mall, 11 sign.
+/// The curved boulevard, city, glowing corner chevrons, traffic, hero car, drift smoke/skidmarks, and sunset lighting.
+/// Model indices in `about`: 0 supercar, 1 coupe, 2 sedan, 3 SUV, 4 van, 5 archway, 6 palm, 7 median planter,
+/// 8 ruko, 9 lamp, 10 mall, 11 sign.
 namespace game
 
 const MODEL_ARCH: u32 = 5
@@ -16,8 +17,8 @@ const CYAN: u32 = 0x2FF5E0
 const AMBER: u32 = 0xFFB85C
 /// How far ahead the cars, the city and the pads are drawn, and how far back.
 const SEE_CARS: f32 = 240.0
-const SEE_CITY: f32 = 135.0
-const SEE_BACK: f32 = 24.0
+const SEE_CITY: f32 = 145.0
+const SEE_BACK: f32 = 28.0
 const START_ARCH: f32 = 42.0
 
 fn evenly(k: f32) -> kit.Vec3 { kit.vec3(k, k, k) }
@@ -33,18 +34,18 @@ fn scene(mut p: kit.Picture, g: Play) {
     let now = g.show.was.mix(g.show.now, p.between)
     let cd = now.d
     sky(mut p, g)
-    road(mut p, cd)
+    road(mut p, g, cd)
     city(mut p, g, cd)
     gates(mut p, g, cd)
     pads(mut p, g, cd)
     traffic(mut p, g, cd)
-    oncoming(mut p, cd)
+    oncoming(mut p, g, cd)
     hero(mut p, g, now)
     if g.state != .Menu { streaks(mut p, g, now) }
 }
 
 /// Dramatic golden-hour sunset twilight: low amber sun, deep sapphire zenith, glossy wet asphalt, volumetric shafts,
-/// and dynamic speed vignette & adrenaline tint during nitro and shockwave.
+/// and dynamic speed vignette & adrenaline tint during nitro, drift, and shockwave.
 fn sky(mut p: kit.Picture, g: Play) {
     p.sun = kit.vec3(0.68, 0.30, 0.66)
     p.sun_color = kit.rgb(0xFFBC78)
@@ -67,14 +68,17 @@ fn sky(mut p: kit.Picture, g: Play) {
     let crash_age = g.show.age(g.show.crashed, p.between)
     let crash_flash = if g.crashes > 0 && crash_age < 0.35 { (1.0 - crash_age / 0.35) * 0.22 } else { 0.0 }
     let nitro_k = if g.burning { 1.0f32 } else { 0.0 }
+    let drift_k = if g.drifting { 1.0f32 } else { 0.0 }
     let speed_k = ((g.speed - 24.0) / 36.0).clamp(0.0, 1.0)
-    let vig = 0.16 + 0.12 * speed_k + 0.10 * nitro_k + 0.14 * g.surge + crash_flash * 0.8
+    let vig = 0.16 + 0.12 * speed_k + 0.10 * nitro_k + 0.07 * drift_k + 0.14 * g.surge + crash_flash * 0.8
     let (tint_mix, tint_col) = if crash_flash > 0.02 {
         (crash_flash, kit.rgb(0xFF4230))
     } else if g.surge > 0.05 {
         (0.09 * g.surge, kit.rgb(0x88F8FF))
     } else if g.burning {
         (0.05f32, kit.rgb(0xA6DCFF))
+    } else if g.drifting {
+        (0.035f32, kit.rgb(0xFFE0A8))
     } else {
         (0.0f32, kit.rgb(0xFFFFFF))
     }
@@ -86,64 +90,73 @@ fn sky(mut p: kit.Picture, g: Play) {
     })
 }
 
-/// The road: dark micro-grained wet asphalt, subtle lane wear, cat's-eye road studs, weathered limestone pavements,
-/// kerbs, gutters, expansion joints, and realistic puddle & crack decals.
-fn road(mut p: kit.Picture, cd: f32) {
-    let mid = (cd / 100.0).floor() * 100.0 - 100.0
-    let (len, z) = (700.0f32, -mid)
-    // main & far carriageways: smooth dark tarmac so wet reflections gleam like real asphalt
-    p.add(kit.Thing { rough: 0.54, ..slab(kit.vec3(0.0, -0.05, z), kit.vec3(ROAD_HALF * 2.0, 0.1, len), ASPHALT, 0.0) })
-    p.add(kit.Thing { rough: 0.58, ..slab(kit.vec3(-12.8, -0.05, z), kit.vec3(7.2, 0.1, len), ASPHALT, 0.0) })
-    // median & sidewalks in weathered limestone
-    p.add(kit.Thing { stuff: .Limestone, old: true, rough: 0.85, ..slab(kit.vec3(-8.2, -0.05, z), kit.vec3(2.0, 0.1, len), PAVING, 0.0) })
-    p.add(kit.Thing { stuff: .Limestone, old: true, rough: 0.85, ..slab(kit.vec3(9.7, -0.04, z), kit.vec3(5.0, 0.12, len), PAVING, 0.0) })
-    p.add(kit.Thing { stuff: .Limestone, old: true, rough: 0.85, ..slab(kit.vec3(-18.9, -0.04, z), kit.vec3(5.0, 0.12, len), PAVING, 0.0) })
-    p.add(kit.Thing { stuff: .Grass, rough: 0.92, ..slab(kit.vec3(40.0, -0.3, z), kit.vec3(60.0, 0.5, len), 0x3D4C32, 0.0) })
-    p.add(kit.Thing { stuff: .Grass, rough: 0.92, ..slab(kit.vec3(-58.0, -0.3, z), kit.vec3(70.0, 0.5, len), 0x3D4C32, 0.0) })
-    // crisp edge lines
-    for x in [-7.0f32, 7.0, -9.4, -16.0] {
-        let col = if x == -7.0 || x == -9.4 { 0xE8B44Cu32 } else { 0xECE8DC }
-        p.add(slab(kit.vec3(x, 0.006, z), kit.vec3(0.16, 0.012, len), col, 0.0))
-    }
-    // kerbs and dark drainage gutters
-    for (x, gutter) in [(7.3f32, 6.85f32), (-7.3, -6.85), (-9.1, -9.55), (-16.45, -16.0)] {
-        p.add(kit.Thing { stuff: .Limestone, old: true, ..slab(kit.vec3(x, 0.08, z), kit.vec3(0.32, 0.18, len), 0xA6A197, 0.0) })
-        p.add(slab(kit.vec3(gutter, 0.007, z), kit.vec3(0.46, 0.012, len), 0x111318, 0.0))
-    }
-    // subtle polished center-lane sheen (no harsh bowling-lane twin bars)
-    for l in 0..LANES {
-        p.add(kit.Thing { rough: 0.38, ..slab(kit.vec3(lane_x(l), 0.004, z), kit.vec3(2.1, 0.010, len), 0x1C1E24, 0.0) })
-    }
-    // expansion joints every 25 m
-    let joints = ((cd - SEE_BACK) / 25.0).floor()
-    for n in 0..((SEE_CARS * 0.65 + SEE_BACK) / 25.0).to_u32() {
-        p.add(slab(kit.vec3(0.0, 0.006, -((joints + n.to_f32()) * 25.0)), kit.vec3(ROAD_HALF * 2.0, 0.012, 0.06), 0x0C0D10, 0.0))
-    }
-    // lane dashes and glowing cat's-eye road reflectors
-    let first = ((cd - SEE_BACK) / 9.0).floor()
-    for n in 0..((SEE_CARS + SEE_BACK) / 9.0).to_u32() {
+/// The curved boulevard: 5 static smooth spline meshes (wet asphalt, limestone paving/kerbs, grass, lane lines,
+/// red/white racing apex curbs) plus cat's-eye reflectors, wet puddle decals, and glowing corner chevron boards.
+fn road(mut p: kit.Picture, g: Play, cd: f32) {
+    let white = kit.rgb(0xFFFFFF)
+    p.add(kit.Thing { shape: .Own(MESH_ASPHALT), at: kit.Vec3 {}, color: white, rough: 0.54, casts: false })
+    p.add(kit.Thing { shape: .Own(MESH_PAVING), at: kit.Vec3 {}, color: white, stuff: .Limestone, old: true, rough: 0.85, casts: false })
+    p.add(kit.Thing { shape: .Own(MESH_GRASS), at: kit.Vec3 {}, color: white, stuff: .Grass, rough: 0.92, casts: false })
+    p.add(kit.Thing { shape: .Own(MESH_LINES), at: kit.Vec3 {}, color: white, rough: 0.72, casts: false })
+    p.add(kit.Thing { shape: .Own(MESH_CURBS), at: kit.Vec3 {}, color: white, rough: 0.65, casts: false })
+
+    // glowing cat's-eye road reflectors along the curved lanes
+    let first = ((cd - SEE_BACK) / 18.0).floor()
+    for n in 0..((SEE_CARS * 0.7 + SEE_BACK) / 18.0).to_u32() {
         let idx = first + n.to_f32()
-        let at = -(idx * 9.0 + 3.0)
+        let s = idx * 18.0 + 5.6
+        let pt = g.course.at(s)
+        let turn = about_y(pt.yaw)
         for x in [-LANE_W, 0.0f32, LANE_W] {
-            p.add(slab(kit.vec3(x, 0.007, at), kit.vec3(0.15, 0.012, 3.0), 0xF0EDE2, 0.0))
-            if (idx.to_i32() & 1) == 0 && n < 18 {
-                p.add(slab(kit.vec3(x, 0.016, at - 2.6), kit.vec3(0.14, 0.02, 0.18), 0xFFF3D6, 1.4))
-            }
+            p.add(kit.Thing { turn, ..slab(pt.world(x, 0.016), kit.vec3(0.14, 0.02, 0.18), 0xFFF3D6, 1.4) })
         }
-        p.add(slab(kit.vec3(-12.7, 0.007, at), kit.vec3(0.14, 0.012, 3.0), 0xE2DCC8, 0.0))
-        if (idx.to_i32() & 1) == 0 && n < 16 {
-            p.add(slab(kit.vec3(6.95, 0.016, at), kit.vec3(0.12, 0.02, 0.18), AMBER, 1.6))
-            p.add(slab(kit.vec3(-6.95, 0.016, at), kit.vec3(0.12, 0.02, 0.18), AMBER, 1.6))
-        }
+        p.add(kit.Thing { turn, ..slab(pt.world(6.95, 0.016), kit.vec3(0.12, 0.02, 0.18), AMBER, 1.6) })
+        p.add(kit.Thing { turn, ..slab(pt.world(-6.95, 0.016), kit.vec3(0.12, 0.02, 0.18), AMBER, 1.6) })
     }
-    // deterministic rain-sheen puddle decals along the tarmac
+
+    // glowing Asphalt-style corner chevron boards on the outer edge of every curve
+    let chev_first = ((cd - SEE_BACK) / 14.0).floor()
+    for n in 0..((SEE_CARS * 0.85 + SEE_BACK) / 14.0).to_u32() {
+        let s = (chev_first + n.to_f32()) * 14.0
+        let k = curvature_of(s)
+        if k.abs() < 0.0045 { continue }
+        let pt = g.course.at(s)
+        // outer edge: left side (-7.55) for right bends (k < 0), right side (+7.55) for left bends (k > 0)
+        let outer_lat = if k < 0.0 { -7.55f32 } else { 7.55f32 }
+        let glyph = if k < 0.0 { ">>>" } else { "<<<" }
+        let face_yaw = pt.yaw + (if k < 0.0 { -0.32f32 } else { 0.32f32 })
+        let post_at = pt.world(outer_lat, 0.72)
+        p.add(kit.Thing { shape: .Box, at: post_at, size: kit.vec3(0.12, 1.44, 0.12), turn: about_y(pt.yaw), color: kit.rgb(0x282E38), rough: 0.6 })
+        p.sign(kit.Sign {
+            at: pt.world(outer_lat, 1.45),
+            turn: about_y(face_yaw),
+            wide: 2.2,
+            high: 0.95,
+            size: 0.62,
+            color: kit.rgb(0xFFE030),
+            back: .Some(kit.rgb(0x14161A)),
+            glow: 1.85,
+            text: glyph,
+        })
+    }
+
+    // deterministic rain-sheen puddle decals along the curved tarmac
     let patch_first = ((cd - SEE_BACK) / 22.0).floor()
     for n in 0..((SEE_CARS * 0.55 + SEE_BACK) / 22.0).to_u32() {
         let c = patch_first + n.to_f32()
-        let pz = -(c * 22.0 + noise(c + 0.3) * 14.0)
+        let ps = c * 22.0 + noise(c + 0.3) * 14.0
         let px = (noise(c + 2.7) - 0.5) * 11.0
+        let pt = g.course.at(ps)
         let seed = (c.abs().to_u32() * 31 + 7)
-        p.decal(kit.Decal { at: kit.vec3(px, 0.02, pz), kind: .Puddle, size: kit.vec3(3.2 + noise(c + 8.0) * 2.6, 0.18, 5.0 + noise(c + 9.0) * 3.8), color: kit.rgb(0x131720), fade: 0.52, seed })
+        p.decal(kit.Decal {
+            at: pt.world(px, 0.02),
+            turn: about_y(pt.yaw),
+            kind: .Puddle,
+            size: kit.vec3(3.2 + noise(c + 8.0) * 2.6, 0.18, 5.0 + noise(c + 9.0) * 3.8),
+            color: kit.rgb(0x131720),
+            fade: 0.52,
+            seed,
+        })
     }
 }
 
@@ -164,76 +177,83 @@ fn shop_sign(idx: f32) -> (str, u32, u32) {
     else { ("METRO MART", 0xA8FF90, 0x102215) }
 }
 
-/// Shophouses with varied tints & neon signs, malls, lush palms in the median & sidewalk, and dual-side streetlamps.
+/// Shophouses with varied tints & neon signs, malls, lush palms in the median & sidewalk, and dual-side streetlamps,
+/// all following the curved boulevard spline.
 fn city(mut p: kit.Picture, g: Play, cd: f32) {
-    let turn_in = about_y(std.f32.PI)
-    let turn_right = about_y(-std.f32.PI * 0.5)
-    let turn_left = about_y(std.f32.PI * 0.5)
-    let first = ((cd - SEE_BACK) / 20.2).floor()
-    for n in 0..((SEE_CITY + SEE_BACK) / 20.2 + 1.0).to_u32() {
+    let first = ((cd - SEE_BACK) / 22.0).floor()
+    for n in 0..((SEE_CITY + SEE_BACK) / 22.0 + 1.0).to_u32() {
         let b = first + n.to_f32()
-        let rz = -(b * 20.2 + 10.1)
+        let rs = b * 22.0 + 11.0
+        let pt_r = g.course.at(rs)
         let h_r = 0.96 + noise(b + 4.2) * 0.14
-        p.add(kit.Thing { shape: .Model(MODEL_RUKO), at: kit.vec3(18.8, 0.0, rz), size: kit.vec3(1.0, h_r, 1.0), turn: turn_in, color: ruko_tint(b) })
-        // glowing storefront neon sign on alternating right-side shophouses (clear of facade awning)
-        if (b.to_i32() & 1) == 0 && (rz + cd).abs() < SEE_CITY {
+        p.add(kit.Thing { shape: .Model(MODEL_RUKO), at: pt_r.world(19.6, 0.0), size: kit.vec3(1.0, h_r, 1.0), turn: about_y(pt_r.yaw + std.f32.PI), color: ruko_tint(b) })
+        // glowing storefront neon sign on alternating right-side shophouses
+        if (b.to_i32() & 1) == 0 && (rs - cd).abs() < SEE_CITY {
             let (label, fg, bg) = shop_sign(b)
-            p.sign(kit.Sign { at: kit.vec3(11.35, 4.55, rz), turn: turn_right, wide: 5.2, high: 1.0, size: 0.54, color: kit.rgb(fg), back: .Some(kit.rgb(bg)), glow: 1.35, text: label })
+            p.sign(kit.Sign { at: pt_r.world(12.15, 4.55), turn: about_y(pt_r.yaw - std.f32.PI * 0.5), wide: 5.2, high: 1.0, size: 0.54, color: kit.rgb(fg), back: .Some(kit.rgb(bg)), glow: 1.35, text: label })
         }
         // far side: mall every 600 m, varied shophouses between
-        let z = b * 20.2 + 17.0
-        let mall = ((z - 700.0) / 600.0).round() * 600.0 + 700.0
-        if (z - mall).abs() > 38.0 {
+        let ls = b * 22.0 + 17.0
+        let mall = ((ls - 700.0) / 600.0).round() * 600.0 + 700.0
+        if (ls - mall).abs() > 42.0 {
+            let pt_l = g.course.at(ls)
             let h_l = 0.95 + noise(b + 9.7) * 0.15
-            p.add(kit.Thing { shape: .Model(MODEL_RUKO), at: kit.vec3(-28.0, 0.0, -z), size: kit.vec3(1.0, h_l, 1.0), turn: kit.Turn {}, color: ruko_tint(b + 13.0) })
-            if ((b.to_i32() + 1) & 1) == 0 && (z - cd).abs() < SEE_CITY {
+            p.add(kit.Thing { shape: .Model(MODEL_RUKO), at: pt_l.world(-28.8, 0.0), size: kit.vec3(1.0, h_l, 1.0), turn: about_y(pt_l.yaw), color: ruko_tint(b + 13.0) })
+            if ((b.to_i32() + 1) & 1) == 0 && (ls - cd).abs() < SEE_CITY {
                 let (label, fg, bg) = shop_sign(b + 19.0)
-                p.sign(kit.Sign { at: kit.vec3(-20.55, 4.55, -z), turn: turn_left, wide: 5.2, high: 1.0, size: 0.54, color: kit.rgb(fg), back: .Some(kit.rgb(bg)), glow: 1.25, text: label })
+                p.sign(kit.Sign { at: pt_l.world(-21.35, 4.55), turn: about_y(pt_l.yaw + std.f32.PI * 0.5), wide: 5.2, high: 1.0, size: 0.54, color: kit.rgb(fg), back: .Some(kit.rgb(bg)), glow: 1.25, text: label })
             }
         }
     }
     for k in 0..4u32 {
         let mall = 700.0 + 600.0 * k.to_f32()
         if (mall - cd).abs() < SEE_CITY + 35.0 {
-            p.add(model(MODEL_MALL, kit.vec3(-42.9, 0.0, -mall), kit.Turn {}))
-            p.sign(kit.Sign { at: kit.vec3(-27.4, 13.0, -mall + 17.0), turn: turn_left, wide: 9.4, high: 2.8, size: 1.25, color: kit.rgb(0xFFF3D4), back: .Some(kit.rgb(0x101828)), glow: 1.6, text: "KOTA WISATA\nMALL" })
+            let pt = g.course.at(mall)
+            p.add(model(MODEL_MALL, pt.world(-43.8, 0.0), about_y(pt.yaw)))
+            let pt_s = g.course.at(mall - 17.0)
+            p.sign(kit.Sign { at: pt_s.world(-28.0, 13.0), turn: about_y(pt_s.yaw + std.f32.PI * 0.5), wide: 9.4, high: 2.8, size: 1.25, color: kit.rgb(0xFFF3D4), back: .Some(kit.rgb(0x101828)), glow: 1.6, text: "KOTA WISATA\nMALL" })
         }
     }
     let beds = ((cd - SEE_BACK) / 8.0).floor()
     for n in 0..((SEE_CITY + SEE_BACK) / 8.0).to_u32() {
         let idx = beds + n.to_f32()
+        let pt = g.course.at(idx * 8.0 + 4.0)
         let tint = if (idx.to_i32() & 1) == 0 { 0xFFFFFFu32 } else { 0xEFF5E6 }
-        p.add(kit.Thing { shape: .Model(MODEL_MEDIAN), at: kit.vec3(-8.2, 0.0, -(idx * 8.0 + 4.0)), color: kit.rgb(tint) })
+        p.add(kit.Thing { shape: .Model(MODEL_MEDIAN), at: pt.world(-8.2, 0.0), turn: about_y(pt.yaw), color: kit.rgb(tint) })
     }
     let palms = ((cd - SEE_BACK) / 28.0).floor()
     for n in 0..((SEE_CITY + SEE_BACK) / 28.0 + 1.0).to_u32() {
         let idx = palms + n.to_f32()
-        let pz = -(idx * 28.0 + 4.0)
+        let ps = idx * 28.0 + 4.0
+        let pt = g.course.at(ps)
         let sc = 0.58 + noise(idx + 3.3) * 0.14
-        p.add(kit.Thing { shape: .Model(MODEL_PALM), at: kit.vec3(-8.2, 0.55, pz), size: evenly(sc), turn: about_y(noise(idx) * 6.0), sway: 0.22 })
-        // occasional roadside palm on the right boulevard edge
+        p.add(kit.Thing { shape: .Model(MODEL_PALM), at: pt.world(-8.2, 0.55), size: evenly(sc), turn: about_y(noise(idx) * 6.0), sway: 0.22 })
         if (idx.to_i32() & 1) == 0 {
-            p.add(kit.Thing { shape: .Model(MODEL_PALM), at: kit.vec3(10.8, 0.0, pz - 14.0), size: evenly(0.54 + noise(idx + 8.1) * 0.12), turn: about_y(noise(idx + 5.5) * 6.0), sway: 0.22 })
+            let pt_r = g.course.at(ps + 14.0)
+            p.add(kit.Thing { shape: .Model(MODEL_PALM), at: pt_r.world(11.0, 0.0), size: evenly(0.54 + noise(idx + 8.1) * 0.12), turn: about_y(noise(idx + 5.5) * 6.0), sway: 0.22 })
         }
     }
     let poles = ((cd - SEE_BACK) / 34.0).floor()
     for n in 0..((SEE_CITY + SEE_BACK) / 34.0 + 1.0).to_u32() {
-        let z = -((poles + n.to_f32()) * 34.0 + 10.0)
+        let ps = (poles + n.to_f32()) * 34.0 + 10.0
+        let pt = g.course.at(ps)
         // right kerb lamp
-        p.add(model(MODEL_LAMP, kit.vec3(8.5, 0.0, z), turn_in))
-        p.sprite(kit.Sprite { look: .Dust, at: kit.vec3(5.2, 10.0, z), tail: kit.vec3(5.2, 10.0, z), size: 3.0, color: kit.rgb(0xFFCA7A), bright: 2.2, fade: 0.48 })
+        p.add(model(MODEL_LAMP, pt.world(8.6, 0.0), about_y(pt.yaw + std.f32.PI)))
+        let bulb_r = pt.world(5.2, 10.0)
+        p.sprite(kit.Sprite { look: .Dust, at: bulb_r, tail: bulb_r, size: 3.0, color: kit.rgb(0xFFCA7A), bright: 2.2, fade: 0.48 })
         // opposite median lamp staggered by 17 m
-        let mz = z - 17.0
-        p.add(model(MODEL_LAMP, kit.vec3(-8.2, 0.0, mz), kit.Turn {}))
-        p.sprite(kit.Sprite { look: .Dust, at: kit.vec3(-4.9, 10.0, mz), tail: kit.vec3(-4.9, 10.0, mz), size: 2.8, color: kit.rgb(0xFFCA7A), bright: 2.0, fade: 0.45 })
+        let pt_m = g.course.at(ps + 17.0)
+        p.add(model(MODEL_LAMP, pt_m.world(-8.2, 0.0), about_y(pt_m.yaw)))
+        let bulb_m = pt_m.world(-4.9, 10.0)
+        p.sprite(kit.Sprite { look: .Dust, at: bulb_m, tail: bulb_m, size: 2.8, color: kit.rgb(0xFFCA7A), bright: 2.0, fade: 0.45 })
         if n < 3 {
-            p.lamps.push(kit.Lamp { at: kit.vec3(4.8, 9.6, z), color: kit.rgb(0xFFD28E), reach: 26.0, bright: 1.5, priority: true })
+            p.lamps.push(kit.Lamp { at: pt.world(4.8, 9.6), color: kit.rgb(0xFFD28E), reach: 26.0, bright: 1.5, priority: true })
         }
     }
 }
 
-/// Visual-only ambient oncoming traffic on the separated far carriageway so the boulevard feels alive.
-fn oncoming(mut p: kit.Picture, cd: f32) {
+/// Visual-only ambient oncoming traffic on the separated curved far carriageway.
+fn oncoming(mut p: kit.Picture, g: Play, cd: f32) {
     let shift = p.time * 22.0
     let first = ((cd + shift - SEE_BACK) / 52.0).floor()
     for n in 0..((SEE_CARS + SEE_BACK) / 52.0 + 1.0).to_u32() {
@@ -242,46 +262,53 @@ fn oncoming(mut p: kit.Picture, cd: f32) {
         if d < cd - SEE_BACK || d > cd + SEE_CARS { continue }
         let lane_x_far = if (idx.to_i32() & 1) == 0 { -11.0f32 } else { -14.4f32 }
         let kind = (noise(idx * 3.1 + 1.2) * 3.0).floor().clamp(0.0, 2.0).to_u32()
-        let at = kit.vec3(lane_x_far, 0.0, -d)
-        p.add(model(2 + kind, at, about_y(std.f32.PI)))
-        // glowing oncoming white LED headlights
+        let pt = g.course.at(d)
+        let at = pt.world(lane_x_far, 0.0)
+        let turn = about_y(pt.yaw + std.f32.PI)
+        p.add(model(2 + kind, at, turn))
         for s in [-0.62f32, 0.62] {
-            let head = at.plus(kit.vec3(s, 0.68, 2.35))
+            let head = at.plus(turn.apply(kit.vec3(s, 0.68, -2.35)))
             p.sprite(kit.Sprite { look: .Dust, at: head, tail: head, size: 0.72, color: kit.rgb(0xFFF4DC), bright: 2.8, fade: 0.5 })
         }
     }
 }
 
-/// The gantries at the border of each tier, the arch at the end and its line.
+/// The gantries at the border of each tier, the arch at the start and finish, and the checkered finish line.
 fn gates(mut p: kit.Picture, g: Play, cd: f32) {
     for tier in 1..TIERS {
         let d = TIER_LEN * tier.to_f32()
         if d > cd - SEE_BACK && d < cd + SEE_CITY + 60.0 {
-            p.add(model(MODEL_SIGN, kit.vec3(0.0, 0.0, -d), kit.Turn {}))
-            p.sign(kit.Sign { at: kit.vec3(0.0, 7.2, -d + 0.70), wide: 7.6, high: 2.3, size: 0.96, color: kit.rgb(0xFFF8E6), back: .Some(kit.rgb(0x0B4B2A)), glow: 1.3, text: "TIER ${tier + 1}\n${d.to_u32()} M" })
+            let pt = g.course.at(d)
+            let turn = about_y(pt.yaw)
+            p.add(model(MODEL_SIGN, pt.world(0.0, 0.0), turn))
+            p.sign(kit.Sign { at: pt.world(0.0, 7.2).minus(pt.forward().times(0.70)), turn, wide: 7.6, high: 2.3, size: 0.96, color: kit.rgb(0xFFF8E6), back: .Some(kit.rgb(0x0B4B2A)), glow: 1.3, text: "TIER ${tier + 1}\n${d.to_u32()} M" })
         }
     }
     for at in [START_ARCH, -26.0f32] {
         if at > cd - SEE_BACK && at < cd + SEE_CARS {
-            p.add(model(MODEL_ARCH, kit.vec3(0.0, 0.0, -at), kit.Turn {}))
-            let (face, turn) = if at > 0.0 { (1.28f32, kit.Turn {}) } else { (-1.28f32, about_y(std.f32.PI)) }
-            p.sign(kit.Sign { at: kit.vec3(0.0, 6.85, -at + face), turn, wide: 16.4, high: 1.1, size: 0.78, color: kit.rgb(0xFFF1C8), back: .Some(kit.rgb(0x10161E)), glow: 1.4, text: "PINTU MASUK UTAMA" })
+            let pt = g.course.at(at)
+            p.add(model(MODEL_ARCH, pt.world(0.0, 0.0), about_y(pt.yaw)))
+            let (face, turn) = if at > 0.0 { (1.28f32, about_y(pt.yaw)) } else { (-1.28f32, about_y(pt.yaw + std.f32.PI)) }
+            p.sign(kit.Sign { at: pt.world(0.0, 6.85).minus(pt.forward().times(face)), turn, wide: 16.4, high: 1.1, size: 0.78, color: kit.rgb(0xFFF1C8), back: .Some(kit.rgb(0x10161E)), glow: 1.4, text: "PINTU MASUK UTAMA" })
         }
     }
     if FINISH > cd - SEE_BACK && FINISH < cd + SEE_CARS + 60.0 {
-        p.add(model(MODEL_ARCH, kit.vec3(0.0, 0.0, -FINISH), kit.Turn {}))
-        p.sign(kit.Sign { at: kit.vec3(0.0, 6.85, -FINISH + 1.28), wide: 16.4, high: 1.1, size: 0.72, color: kit.rgb(0xFFE9A8), back: .Some(kit.rgb(0x151A24)), glow: 1.7, text: "KOTA WISATA  FINISH" })
+        let pt = g.course.at(FINISH)
+        let turn = about_y(pt.yaw)
+        p.add(model(MODEL_ARCH, pt.world(0.0, 0.0), turn))
+        p.sign(kit.Sign { at: pt.world(0.0, 6.85).minus(pt.forward().times(1.28)), turn, wide: 16.4, high: 1.1, size: 0.72, color: kit.rgb(0xFFE9A8), back: .Some(kit.rgb(0x151A24)), glow: 1.7, text: "KOTA WISATA  FINISH" })
         for c in 0..16u32 {
             for row in 0..2u32 {
                 let dark = (c + row) % 2 == 0
-                p.add(slab(kit.vec3(-7.2 + 0.45 + c.to_f32() * 0.9, 0.008, -FINISH + 0.45 - row.to_f32() * 0.9), kit.vec3(0.9, 0.012, 0.9), if dark { 0x14161A } else { 0xF2F0E6 }, 0.0))
+                let tile_at = pt.world(-7.2 + 0.45 + c.to_f32() * 0.9, 0.008).minus(pt.forward().times(0.45 - row.to_f32() * 0.9))
+                p.add(kit.Thing { turn, ..slab(tile_at, kit.vec3(0.9, 0.012, 0.9), if dark { 0x14161A } else { 0xF2F0E6 }, 0.0) })
             }
         }
-        p.lamps.push(kit.Lamp { at: kit.vec3(0.0, 5.5, -FINISH + 2.0), color: kit.rgb(0xFFE4B0), reach: 28.0, bright: 2.0, priority: true })
+        p.lamps.push(kit.Lamp { at: pt.world(0.0, 5.5).minus(pt.forward().times(2.0)), color: kit.rgb(0xFFE4B0), reach: 28.0, bright: 2.0, priority: true })
     }
 }
 
-/// The chevron pads: a dark plate, and three glowing electric chevrons that pulse towards the car.
+/// The chevron boost pads aligned with the curved road tangent.
 fn pads(mut p: kit.Picture, g: Play, cd: f32) {
     let lit: u32 = 0
     for k in 0..g.track.pads.len() {
@@ -289,18 +316,21 @@ fn pads(mut p: kit.Picture, g: Play, cd: f32) {
         if pad.d < cd - SEE_BACK || pad.d > cd + SEE_CARS { continue }
         let got = (g.pads_got & bit(k.to_u32())) != 0
         let x = lane_x(pad.lane)
-        p.add(slab(kit.vec3(x, 0.009, -pad.d), kit.vec3(LANE_W - 0.45, 0.012, 8.4), 0x0A1822, 0.0))
+        let pt = g.course.at(pad.d)
+        let turn = about_y(pt.yaw)
+        p.add(kit.Thing { turn, ..slab(pt.world(x, 0.009), kit.vec3(LANE_W - 0.45, 0.012, 8.4), 0x0A1822, 0.0) })
         for c in 0..3u32 {
-            let z = -pad.d - 2.4 + c.to_f32() * 2.4
+            let off_s = -2.4 + c.to_f32() * 2.4
             let wave = 0.5 + 0.5 * (p.time * 10.0 - c.to_f32() * 1.7).sin()
             let glow = if got { 0.0f32 } else { 1.1 + 2.4 * wave }
             let color = if got { 0x23383F } else { CYAN }
-            p.add(kit.Thing { turn: about_y(0.46), ..slab(kit.vec3(x - 0.8, 0.02, z + 0.4), kit.vec3(1.78, 0.022, 0.34), color, glow) })
-            p.add(kit.Thing { turn: about_y(-0.46), ..slab(kit.vec3(x + 0.8, 0.02, z + 0.4), kit.vec3(1.78, 0.022, 0.34), color, glow) })
+            let base = pt.world(x, 0.02).minus(pt.forward().times(off_s + 0.4))
+            p.add(kit.Thing { turn: about_y(pt.yaw + 0.46), ..slab(base.minus(pt.right().times(0.8)), kit.vec3(1.78, 0.022, 0.34), color, glow) })
+            p.add(kit.Thing { turn: about_y(pt.yaw - 0.46), ..slab(base.plus(pt.right().times(0.8)), kit.vec3(1.78, 0.022, 0.34), color, glow) })
         }
         if !got && lit < 2 {
             lit += 1
-            p.lamps.push(kit.Lamp { at: kit.vec3(x, 0.9, -pad.d), color: kit.rgb(CYAN), reach: 12.0, bright: 1.8, priority: true })
+            p.lamps.push(kit.Lamp { at: pt.world(x, 0.9), color: kit.rgb(CYAN), reach: 12.0, bright: 1.8, priority: true })
         }
     }
 }
@@ -308,24 +338,28 @@ fn pads(mut p: kit.Picture, g: Play, cd: f32) {
 fn traffic(mut p: kit.Picture, g: Play, cd: f32) {
     for r in g.track.riders {
         if r.d < cd - SEE_BACK || r.d > cd + SEE_CARS { continue }
-        let at = kit.vec3(lane_x(r.lane), 0.0, -r.d)
-        p.add(model(2 + r.kind, at, kit.Turn {}))
+        let pt = g.course.at(r.d)
+        let at = pt.world(lane_x(r.lane), 0.0)
+        let turn = about_y(pt.yaw)
+        p.add(model(2 + r.kind, at, turn))
         let (side, high, back) = [(0.62f32, 0.80f32, 2.37f32), (0.70, 0.96, 2.42), (0.86, 0.95, 2.62)][r.kind.to_u64()]
         for s in [-1.0f32, 1.0] {
-            let lamp = at.plus(kit.vec3(s * side, high, back))
+            let lamp = at.plus(turn.apply(kit.vec3(s * side, high, back)))
             p.sprite(kit.Sprite { look: .Dust, at: lamp, tail: lamp, size: 0.62, color: kit.rgb(0xFF2818), bright: 2.6 })
         }
     }
 }
 
-/// The player's car: twin priority LED headlights on the wet road, glowing brake lights, multi-stage nitro afterburners,
-/// drift tire tread decals, smoke, sparks and shockwave.
+/// The player's car: twin priority LED headlights, glowing brake lights, multi-stage nitro afterburners,
+/// billowing drift tire smoke, orange tarmac sparks, and curved dual rear-tire skidmark decals.
 fn hero(mut p: kit.Picture, g: Play, now: Pose) {
-    let at = kit.vec3(now.x, 0.0, -now.d)
+    let pt = g.course.at(now.d)
+    let at = pt.world(now.x, 0.0)
     let crash_age = g.show.age(g.show.crashed, p.between)
     let wobble = (1.0 - crash_age / 0.7).max(0.0) * 0.30 * (crash_age * 26.0).sin() * if g.crashes > 0 { 1.0f32 } else { 0.0 }
     let spin = (1.0 - g.show.age(g.show.switched, p.between) / 0.5).max(0.0)
-    let turn = about_z(now.roll).then(about_x(now.pitch)).then(about_y(now.yaw + wobble + spin * spin * 6.2831855))
+    let world_yaw = pt.yaw + now.yaw + wobble + spin * spin * 6.2831855
+    let turn = about_z(now.roll).then(about_x(now.pitch)).then(about_y(world_yaw))
     let playing = g.state == .Playing
     let blink = g.ghost > 0 && (g.ghost / 5) % 2 == 1
     if !blink { p.add(model(car_model(g.car), at, turn)) }
@@ -339,8 +373,8 @@ fn hero(mut p: kit.Picture, g: Play, now: Pose) {
     let beam_spot = at.plus(turn.apply(kit.vec3(0.0, 0.75, -7.5)))
     p.lamps.push(kit.Lamp { at: beam_spot, color: kit.rgb(0xFFF2D6), reach: 22.0, bright: 1.9, priority: true })
 
-    // taillights & intense braking glow
-    let braking = playing && (g.held & kit.holding([BRAKE])) != 0
+    // taillights & intense braking/drift glow
+    let braking = playing && ((g.held & kit.holding([BRAKE])) != 0 || g.drifting)
     let (tail_x, tail_high, tail_back) = if g.car == 0 { (0.64f32, 0.66f32, 2.18f32) } else { (0.66f32, 0.64f32, 2.36f32) }
     let glow = if braking { 4.8f32 } else { 1.9 }
     for s in [-1.0f32, 1.0] {
@@ -352,28 +386,42 @@ fn hero(mut p: kit.Picture, g: Play, now: Pose) {
     }
     if g.state == .Menu { return }
 
-    // multi-stage Asphalt nitro afterburner
+    // multi-stage Asphalt nitro afterburner oriented along the car's world heading
+    let exhaust_back = turn.apply(kit.vec3(0.0, 0.04, 1.0)).unit()
     if g.burning || g.surge > 0.25 {
         let pipe_x = if g.car == 0 { 0.50f32 } else { 0.30f32 }
         let pipe_z = if g.car == 0 { 2.26f32 } else { 2.44f32 }
         let boost_k = if g.surge > 0.25 { 1.35f32 } else { 1.0 }
         for s in [-1.0f32, 1.0] {
             let pipe = at.plus(turn.apply(kit.vec3(s * pipe_x, 0.34, pipe_z)))
-            p.stream(g.seed, if s < 0.0 { "flame_l" } else { "flame_r" }, pipe, kit.Burst { count: 22, speed: 13.0 * boost_k, life: 0.30, size: 0.18, color: kit.rgb(0x52C8FF), bright: 8.5, falls: 0.0, way: kit.vec3(0.0, 0.04, 1.0), spread: 0.09 })
-            p.stream(g.seed, if s < 0.0 { "core_l" } else { "core_r" }, pipe, kit.Burst { count: 12, speed: 9.0, life: 0.18, size: 0.11, color: kit.rgb(0xFFF4D0), bright: 9.0, falls: 0.0, way: kit.vec3(0.0, 0.03, 1.0), spread: 0.05 })
-            p.sprite(kit.Sprite { look: .Dust, at: pipe.plus(kit.vec3(0.0, 0.0, 0.95)), tail: pipe, size: 1.35 * boost_k, color: kit.rgb(0x64B8FF), bright: 2.8, fade: 0.42 })
+            p.stream(g.seed, if s < 0.0 { "flame_l" } else { "flame_r" }, pipe, kit.Burst { count: 22, speed: 13.0 * boost_k, life: 0.30, size: 0.18, color: kit.rgb(0x52C8FF), bright: 8.5, falls: 0.0, way: exhaust_back, spread: 0.09 })
+            p.stream(g.seed, if s < 0.0 { "core_l" } else { "core_r" }, pipe, kit.Burst { count: 12, speed: 9.0, life: 0.18, size: 0.11, color: kit.rgb(0xFFF4D0), bright: 9.0, falls: 0.0, way: exhaust_back, spread: 0.05 })
+            p.sprite(kit.Sprite { look: .Dust, at: pipe.plus(exhaust_back.times(0.95)), tail: pipe, size: 1.35 * boost_k, color: kit.rgb(0x64B8FF), bright: 2.8, fade: 0.42 })
         }
-        p.lamps.push(kit.Lamp { at: at.plus(kit.vec3(0.0, 0.55, 3.6)), color: kit.rgb(0x52C8FF), reach: 12.0, bright: 2.2, priority: true })
+        p.lamps.push(kit.Lamp { at: at.plus(turn.apply(kit.vec3(0.0, 0.55, 3.6))), color: kit.rgb(0x52C8FF), reach: 12.0, bright: 2.2, priority: true })
     }
 
-    // drifting smoke, rear-tire tread decals, and subtle road sparks
-    if playing && braking && g.vx.abs() > 2.5 {
+    // real Asphalt drift effects: billowing tire smoke, orange drift sparks, and curved dual rubber skidmarks
+    if playing && (g.drifting || g.drift_angle.abs() > 0.14) {
+        let smoke_way = pt.forward().times(-0.85).plus(kit.vec3(0.0, 0.45, 0.0)).unit()
         for s in [-1.0f32, 1.0] {
-            let wheel = at.plus(kit.vec3(s * 0.84, 0.14, 1.45))
-            p.stream(g.seed, if s < 0.0 { "smoke_l" } else { "smoke_r" }, wheel, kit.Burst { look: .Smoke, count: 12, speed: 2.0, life: 1.0, size: 0.58, color: kit.rgb(0xDCD8D0), bright: 0.55, falls: -0.5, way: kit.vec3(0.0, 0.35, 1.0), spread: 0.42 })
-            for k in 0..4u32 {
-                let back = 1.4 + k.to_f32() * 1.3
-                p.decal(kit.Decal { at: kit.vec3(now.x + s * 0.82 - g.vx * k.to_f32() * 0.03, 0.02, -now.d + back), kind: .Tread, size: kit.vec3(0.32, 0.18, 1.35), color: kit.rgb(0x0A0B0E), fade: 0.85 - k.to_f32() * 0.18, seed: k + 1 })
+            let wheel = at.plus(turn.apply(kit.vec3(s * 0.84, 0.16, 1.48)))
+            p.stream(g.seed, if s < 0.0 { "smoke_l" } else { "smoke_r" }, wheel, kit.Burst { look: .Smoke, count: 18, speed: 2.8, life: 1.05, size: 0.68, color: kit.rgb(0xE2DFD8), bright: 0.62, falls: -0.55, way: smoke_way, spread: 0.48 })
+            p.stream(g.seed, if s < 0.0 { "spark_l" } else { "spark_r" }, wheel, kit.Burst { count: 10, speed: 6.5, life: 0.28, size: 0.045, color: kit.rgb(0xFFBA52), bright: 7.5, falls: 3.0, way: smoke_way, spread: 0.35 })
+            // curved dual skidmarks laid behind the rear tires along the course
+            for k in 0..6u32 {
+                let back = 1.4 + k.to_f32() * 1.45
+                let bpt = g.course.at(now.d - back)
+                let bx = now.x + s * 0.82 - g.vx * k.to_f32() * 0.032
+                p.decal(kit.Decal {
+                    at: bpt.world(bx, 0.02),
+                    turn: about_y(bpt.yaw + now.yaw * 0.35),
+                    kind: .Tread,
+                    size: kit.vec3(0.34, 0.18, 1.55),
+                    color: kit.rgb(0x090A0D),
+                    fade: (0.90 - k.to_f32() * 0.13).max(0.1),
+                    seed: k + 1,
+                })
             }
         }
     }
@@ -388,32 +436,34 @@ fn hero(mut p: kit.Picture, g: Play, now: Pose) {
 
     // near-miss spark shower
     let near_age = g.show.age(g.show.near, p.between)
-    let mid = kit.vec3(g.show.near_at.x - g.show.near_side * 1.5, 0.65, g.show.near_at.z)
-    p.burst(g.seed, "near", mid, near_age, kit.Burst { count: 32, speed: 7.0, life: 0.55, size: 0.055, color: kit.rgb(0xFFF6D8), bright: 8.0, way: kit.vec3(0.0, 0.2, 1.0), spread: 0.5 })
+    let mid = g.show.near_at.plus(pt.right().times(-g.show.near_side * 1.5)).plus(kit.vec3(0.0, 0.65, 0.0))
+    p.burst(g.seed, "near", mid, near_age, kit.Burst { count: 32, speed: 7.0, life: 0.55, size: 0.055, color: kit.rgb(0xFFF6D8), bright: 8.0, way: pt.forward().times(-1.0).plus(kit.vec3(0.0, 0.2, 0.0)).unit(), spread: 0.5 })
 
     // shockwave rings
     let wave = g.show.age(g.show.boosted, p.between)
     if g.boosts > 0 && wave < 0.9 {
         let k = wave / 0.9
-        let centre = kit.vec3(now.x, 0.9, -now.d - 1.0)
-        p.ring(centre, kit.Turn {}, 1.5 + 16.0 * soft(0.0, 1.0, k), 0.24, kit.rgb(CYAN), 5.2 * (1.0 - k))
-        p.ring(centre, kit.Turn {}, 1.0 + 11.0 * soft(0.1, 1.0, k), 0.15, kit.rgb(0xFFFFFF), 3.6 * (1.0 - k))
+        let centre = at.plus(pt.forward().times(1.0)).plus(kit.vec3(0.0, 0.9, 0.0))
+        let rturn = about_y(pt.yaw)
+        p.ring(centre, rturn, 1.5 + 16.0 * soft(0.0, 1.0, k), 0.24, kit.rgb(CYAN), 5.2 * (1.0 - k))
+        p.ring(centre, rturn, 1.0 + 11.0 * soft(0.1, 1.0, k), 0.15, kit.rgb(0xFFFFFF), 3.6 * (1.0 - k))
         p.lamps.push(kit.Lamp { at: centre, color: kit.rgb(CYAN), reach: 16.0, bright: 2.5 * (1.0 - k), priority: true })
     }
 
     if g.state == .Won {
         let age = g.show.age(g.show.ended, p.between)
+        let fpt = g.course.at(FINISH + 4.0)
         for c in 0..3u32 {
             let x = -6.0 + 6.0 * c.to_f32()
             let colors = [0xFFC95Cu32, 0x2FF5E0, 0xFF5A7A]
-            p.burst(g.seed + c.to_u64(), "fireworks", kit.vec3(x, 9.0 + c.to_f32() * 0.7, -FINISH - 4.0), age - 0.3 * c.to_f32(), kit.Burst { count: 120, speed: 9.0, life: 1.8, size: 0.09, color: kit.rgb(colors[c.to_u64()]), bright: 8.0, falls: 3.0 })
+            p.burst(g.seed + c.to_u64(), "fireworks", fpt.world(x, 9.0 + c.to_f32() * 0.7), age - 0.3 * c.to_f32(), kit.Burst { count: 120, speed: 9.0, life: 1.8, size: 0.09, color: kit.rgb(colors[c.to_u64()]), bright: 8.0, falls: 3.0 })
         }
     } else if g.state == .Lost {
-        p.stream(g.seed, "wreck", at.plus(kit.vec3(0.0, 0.7, -1.2)), kit.Burst { look: .Smoke, count: 12, speed: 1.3, life: 1.6, size: 0.65, color: kit.rgb(0x524E4A), bright: 0.3, falls: -1.0 })
+        p.stream(g.seed, "wreck", at.plus(turn.apply(kit.vec3(0.0, 0.7, -1.2))), kit.Burst { look: .Smoke, count: 12, speed: 1.3, life: 1.6, size: 0.65, color: kit.rgb(0x524E4A), bright: 0.3, falls: -1.0 })
     }
 }
 
-/// Crisp radial air streaks at the edges, intensifying with speed, nitro, and shockwave.
+/// Crisp radial air streaks rushing along the curved corridor, intensifying with speed, nitro, and shockwave.
 fn streaks(mut p: kit.Picture, g: Play, now: Pose) {
     if g.speed < 22.0 { return }
     let first = ((now.d - 20.0) / 5.5).floor()
@@ -422,11 +472,12 @@ fn streaks(mut p: kit.Picture, g: Play, now: Pose) {
     let tint = if g.surge > 0.2 { 0x9EF8FFu32 } else if g.burning { 0xCBEAFF } else { 0xFFF0D4 }
     for n in 0..44u32 {
         let c = first + n.to_f32()
-        let x = (noise(c + 1.1) - 0.5) * 30.0
+        let lat = (noise(c + 1.1) - 0.5) * 30.0
         let y = 0.35 + noise(c + 2.2) * 3.2
-        let z = -(c * 5.5 + noise(c + 0.5) * 5.5)
-        if (x - now.x).abs() < 2.6 { continue }
-        let at = kit.vec3(x, y, z)
-        p.sprite(kit.Sprite { look: .Spark, at, tail: at.plus(kit.vec3(0.0, 0.0, length)), size: 0.032, color: kit.rgb(tint), bright: 2.2 + 2.6 * boost, fade: 0.42 })
+        let s = c * 5.5 + noise(c + 0.5) * 5.5
+        if (lat - now.x).abs() < 2.6 { continue }
+        let pt = g.course.at(s)
+        let at = pt.world(lat, y)
+        p.sprite(kit.Sprite { look: .Spark, at, tail: at.minus(pt.forward().times(length)), size: 0.032, color: kit.rgb(tint), bright: 2.2 + 2.6 * boost, fade: 0.42 })
     }
 }

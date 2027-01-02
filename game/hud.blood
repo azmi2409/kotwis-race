@@ -1,5 +1,6 @@
-/// Asphalt 3-inspired motorsport HUD: garage showcase card, live telemetry, gear/RPM speedometer, segmented nitro,
-/// callout banners, and post-race summary. Positioned purely in `p.words` hundredths, never pixels.
+/// Asphalt 3-inspired motorsport HUD: garage showcase card, live telemetry, upcoming corner warning chevrons,
+/// gear/RPM speedometer, segmented nitro, live drift distance meter & callouts, and post-race summary.
+/// Positioned purely in `p.words` hundredths, never pixels.
 namespace game
 
 const PEARL: u32 = 0xF7FAFF
@@ -37,7 +38,7 @@ fn hud(mut w: kit.Words, g: Play) {
         w.box(.TopLeft, 3.6, 4.5, 0.8, 85.1, 0.4, accent.faded(0.65))
 
         // series badge & title
-        w.text(.TopLeft, 7.2, 7.0, 2.9, gold.faded(0.92), "STREET RULES  •  BOULEVARD RUN")
+        w.text(.TopLeft, 7.2, 7.0, 2.9, gold.faded(0.92), "STREET CIRCUIT  •  ASPHALT DRIFT")
         w.text(.TopLeft, 7.0, 11.2, 8.6, pearl, "KOTA WISATA")
         w.text(.TopLeft, 7.2, 20.6, 5.4, gold, "ASPHALT DRIFT")
         w.box(.TopLeft, 7.2, 27.6, 54.0, 0.3, 0.15, pearl.faded(0.18))
@@ -69,7 +70,7 @@ fn hud(mut w: kit.Words, g: Play) {
         w.box(.TopLeft, 7.2, 64.2, 54.0, 0.3, 0.15, pearl.faded(0.16))
         key(mut w, 7.2, 66.8, 15.0, "SPACE")
         w.text(.TopLeft, 24.0, 67.8, 3.8, pearl, "Switch Car")
-        w.text(.TopLeft, 7.2, 74.6, 3.1, pearl.faded(0.75), "A D Steer   •   W Nitro   •   S Drift   •   R Retry")
+        w.text(.TopLeft, 7.2, 74.6, 3.0, pearl.faded(0.75), "A D Steer  •  S+A/D Drift (+Nitro)  •  W Nitro")
 
         // pulsing race launch CTA
         let pulse = 0.86 + 0.14 * (t * 3.8).sin()
@@ -122,59 +123,79 @@ fn hud(mut w: kit.Words, g: Play) {
     w.box(.BottomLeft, 5.8, 4.8, 36.8, 1.5, 0.6, pearl.faded(0.15))
     w.bar(.BottomLeft, 5.8, 4.8, 36.8, 1.5, rpm, rpm_col)
 
-    // BOTTOM-RIGHT: Segmented Nitro Gauge (anchored right so square/portrait screens keep a clean gap from the speedometer)
+    // BOTTOM-RIGHT: Segmented Nitro Gauge
     let low = g.nitro < 15.0
     let nitro_col = if g.surge > 0.15 { kit.rgb(0xB8F8FF) } else if g.burning { blue } else if low { red } else { aqua }
-    let nitro_label = if g.surge > 0.15 { "SHOCKWAVE" } else if g.burning { "NITRO BOOST" } else if low { "LOW NITRO" } else { "NITRO" }
+    let nitro_label = if g.surge > 0.15 { "SHOCKWAVE" } else if g.burning { "NITRO BOOST" } else if g.drifting { "NITRO +DRIFT" } else if low { "LOW NITRO" } else { "NITRO" }
     w.box(.BottomRight, 3.0, 2.8, 46.0, 10.6, 1.8, ink.faded(0.74))
     w.box(.BottomRight, 3.0, 2.8, 46.0, 0.7, 0.35, nitro_col)
     w.text(.BottomRight, 5.8, 9.0, 3.4, nitro_col, nitro_label)
     w.box(.BottomRight, 5.8, 4.6, 40.4, 2.4, 0.8, pearl.faded(0.14))
     w.bar(.BottomRight, 5.8, 4.6, 40.4, 2.4, g.nitro / NITRO_MAX, nitro_col)
-    // subtle 33% / 66% segment dividers
     w.box(.BottomRight, 19.2, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
     w.box(.BottomRight, 32.6, 4.6, 0.45, 2.4, 0.1, ink.faded(0.85))
 
     if g.state == .Playing {
-        // live drift badge when actively sliding (above the nitro pod)
-        let braking = (g.held & kit.holding([BRAKE])) != 0
-        if braking && g.vx.abs() > 2.5 {
-            w.box(.BottomRight, 3.0, 14.8, 22.0, 6.2, 1.4, ink.faded(0.72))
-            w.box(.BottomRight, 3.0, 14.8, 0.8, 6.2, 0.4, aqua)
-            w.text(.BottomRight, 6.0, 16.2, 3.6, aqua, "DRIFTING")
+        // TOP-CENTER: Asphalt upcoming corner indicator
+        let (peak_k, peak_d) = g.course.ahead_curve(g.d)
+        if peak_k.abs() > 0.0055 {
+            let sharp = peak_k.abs() > 0.0110
+            let pulse = 0.75 + 0.25 * (t * (if sharp { 10.0f32 } else { 6.0 })).sin()
+            let col = if sharp { red.faded(pulse) } else { gold.faded(pulse) }
+            let label = if peak_k < 0.0 {
+                if sharp { ">>>  HAIRPIN RIGHT  ${peak_d.to_u32()}M" } else { ">>  CURVE RIGHT  ${peak_d.to_u32()}M" }
+            } else {
+                if sharp { "<<<  HAIRPIN LEFT  ${peak_d.to_u32()}M" } else { "<<  CURVE LEFT  ${peak_d.to_u32()}M" }
+            }
+            w.box(.Middle, 0.0, -42.0, 44.0, 5.6, 1.4, ink.faded(0.72))
+            w.text(.Middle, 0.0, -42.0, 3.6, col, label)
+        }
+
+        // live drift meter above the nitro pod
+        if g.drifting {
+            let dm = g.drift_dist.to_u32()
+            w.box(.BottomRight, 3.0, 14.8, 34.0, 6.4, 1.4, ink.faded(0.78))
+            w.box(.BottomRight, 3.0, 14.8, 0.9, 6.4, 0.4, aqua)
+            w.text(.BottomRight, 5.8, 16.2, 3.6, aqua, "DRIFT  ${dm} M  +NITRO")
         }
 
         // dynamic Asphalt center callouts
+        let drift_age = g.show.age(g.show.drifted, 1.0)
+        if g.drifts > 0 && drift_age < 1.15 && !g.drifting {
+            let k = 1.0 - soft(0.6, 1.15, drift_age)
+            w.box(.Middle, 0.0, -21.0, 40.0, 6.6, 1.4, ink.faded(0.68 * k))
+            w.text(.Middle, 0.0, -21.0, 5.2, aqua.faded(k), "DRIFT  +${g.last_drift.to_u32()} M")
+        }
         let near = g.show.age(g.show.near, 1.0)
         if g.near > 0 && near < 1.0 {
             let k = 1.0 - soft(0.5, 1.0, near)
-            let y = -18.0 - 3.5 * near
+            let y = -14.0 - 3.5 * near
             w.box(.Middle, 0.0, y, 42.0, 6.6, 1.4, ink.faded(0.66 * k))
             w.text(.Middle, 0.0, y, 5.4, gold.faded(k), "NEAR MISS  +${near_of(g.car).to_u32()}")
         }
         let boost = g.show.age(g.show.boosted, 1.0)
         if g.boosts > 0 && boost < 1.2 {
             let k = 1.0 - soft(0.6, 1.2, boost)
-            w.box(.Middle, 0.0, -27.0, 44.0, 7.4, 1.6, ink.faded(0.70 * k))
-            w.text(.Middle, 0.0, -27.0, 6.4, aqua.faded(k), "SHOCKWAVE")
+            w.box(.Middle, 0.0, -29.0, 44.0, 7.4, 1.6, ink.faded(0.70 * k))
+            w.text(.Middle, 0.0, -29.0, 6.4, aqua.faded(k), "SHOCKWAVE")
         }
         let hit = g.show.age(g.show.crashed, 1.0)
         if g.crashes > 0 && hit < 1.6 {
             let k = 1.0 - soft(1.0, 1.6, hit)
-            w.box(.Middle, 0.0, -10.0, 40.0, 7.2, 1.6, ink.faded(0.76 * k))
-            w.text(.Middle, 0.0, -10.0, 6.2, red.faded(k), "CRASH  ${g.crashes} / $MAX_CRASHES")
+            w.box(.Middle, 0.0, -7.0, 40.0, 7.2, 1.6, ink.faded(0.76 * k))
+            w.text(.Middle, 0.0, -7.0, 6.2, red.faded(k), "CRASH  ${g.crashes} / $MAX_CRASHES")
         }
         let into = g.d - TIER_LEN * tier_of(g.d).to_f32()
         if tier_of(g.d) > 0 && into < 70.0 {
             let k = 1.0 - soft(30.0, 70.0, into)
-            w.box(.Middle, 0.0, -34.0, 34.0, 6.4, 1.4, ink.faded(0.66 * k))
-            w.text(.Middle, 0.0, -34.0, 5.6, gold.faded(k), "TIER $tier")
+            w.box(.Middle, 0.0, -35.0, 34.0, 6.4, 1.4, ink.faded(0.66 * k))
+            w.text(.Middle, 0.0, -35.0, 5.6, gold.faded(k), "TIER $tier")
         }
-        // compact fading controls hint above the nitro pod so it never overlaps gauges or blocks the road
-        if g.ticks < 220 {
+        // compact fading controls hint above the nitro pod (hidden when actively drifting)
+        if g.ticks < 220 && !g.drifting {
             let k = 1.0 - soft(160.0, 220.0, g.ticks.to_f32())
-            w.box(.BottomRight, 3.0, 14.8, 42.0, 5.8, 1.4, ink.faded(0.62 * k))
-            w.text(.BottomRight, 5.2, 16.0, 3.1, pearl.faded(0.88 * k), "A D Steer  •  W Nitro  •  S Drift")
+            w.box(.BottomRight, 3.0, 14.8, 46.0, 5.8, 1.4, ink.faded(0.62 * k))
+            w.text(.BottomRight, 5.2, 16.0, 3.0, pearl.faded(0.88 * k), "A D Steer  •  S+A/D Drift  •  W Nitro")
         }
         return
     }
@@ -182,26 +203,26 @@ fn hud(mut w: kit.Words, g: Play) {
     if since < 40 { return }
     let k = soft(40.0, 70.0, since.to_f32())
     let end_accent = if g.state == .Won { gold } else { red }
-    w.box(.Left, 4.0, 0.0, 60.0, 64.0, 2.4, ink.faded(0.82 * k))
-    w.box(.Left, 4.0, -31.6, 60.0, 0.9, 0.4, end_accent.faded(k))
+    w.box(.Left, 4.0, 0.0, 62.0, 66.0, 2.4, ink.faded(0.82 * k))
+    w.box(.Left, 4.0, -32.6, 62.0, 0.9, 0.4, end_accent.faded(k))
     if g.state == .Won {
-        w.text(.Left, 8.6, -26.5, 3.0, aqua.faded(k), "KOTA WISATA BOULEVARD")
-        w.text(.Left, 8.4, -20.0, 9.6, gold.faded(k), "STAGE CLEAR")
-        w.text(.Left, 8.6, -9.0, 6.4, pearl.faded(k), "${time_of(g.ticks)} s")
+        w.text(.Left, 8.6, -27.5, 3.0, aqua.faded(k), "KOTA WISATA BOULEVARD")
+        w.text(.Left, 8.4, -21.0, 9.6, gold.faded(k), "STAGE CLEAR")
+        w.text(.Left, 8.6, -10.0, 6.4, pearl.faded(k), "${time_of(g.ticks)} s")
         let best_label = if g.best == g.ticks { "NEW PERSONAL BEST" } else { "BEST  ${time_of(g.best)} s" }
-        w.text(.Left, 34.0, -8.0, 3.4, gold.faded(k), best_label)
+        w.text(.Left, 34.0, -9.0, 3.4, gold.faded(k), best_label)
     } else {
-        w.text(.Left, 8.6, -26.5, 3.0, red.faded(k * 0.9), "CHASSIS DESTROYED")
-        w.text(.Left, 8.4, -20.0, 9.6, red.faded(k), "WRECKED")
-        w.text(.Left, 8.6, -9.0, 4.6, pearl.faded(k), "Reached ${g.d.to_u32()} / ${FINISH.to_u32()} m")
+        w.text(.Left, 8.6, -27.5, 3.0, red.faded(k * 0.9), "CHASSIS DESTROYED")
+        w.text(.Left, 8.4, -21.0, 9.6, red.faded(k), "WRECKED")
+        w.text(.Left, 8.6, -10.0, 4.6, pearl.faded(k), "Reached ${g.d.to_u32()} / ${FINISH.to_u32()} m")
     }
-    w.box(.Left, 8.6, -2.5, 50.8, 0.3, 0.15, pearl.faded(0.18 * k))
+    w.box(.Left, 8.6, -3.5, 52.8, 0.3, 0.15, pearl.faded(0.18 * k))
     let peak_kmh = (g.show.top_speed * 3.6).to_u32()
-    w.text(.Left, 8.6, 1.5, 3.6, pearl.faded(0.88 * k), "TOP SPEED   $peak_kmh km/h")
-    w.text(.Left, 8.6, 7.2, 3.6, pearl.faded(0.88 * k), "NEAR MISSES   ${g.near}     •     CRASHES   ${g.crashes}")
+    w.text(.Left, 8.6, 0.5, 3.6, pearl.faded(0.88 * k), "TOP SPEED   $peak_kmh km/h     •     DRIFT   ${g.drift_total.to_u32()} m")
+    w.text(.Left, 8.6, 6.5, 3.6, pearl.faded(0.88 * k), "NEAR MISSES   ${g.near}     •     CRASHES   ${g.crashes}")
 
     let pulse = 0.88 + 0.12 * (t * 3.4).sin()
-    w.box(.Left, 8.6, 16.5, 50.8, 6.0, 1.4, end_accent.faded(0.20 * k * pulse))
+    w.box(.Left, 8.6, 16.5, 52.8, 6.0, 1.4, end_accent.faded(0.20 * k * pulse))
     w.text(.Left, 11.4, 17.5, 4.2, kit.rgb(CALL).faded(k * pulse), "R  RACE AGAIN")
     w.text(.Left, 8.6, 25.0, 3.8, pearl.faded(0.84 * k), "SPACE  Change Car")
 }

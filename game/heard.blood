@@ -5,17 +5,22 @@ namespace game
 fn heard(g: Play, mut s: kit.Sound) {
     let show = g.show
     let fast = (g.speed / 60.0).min(1.0)
-    // the motor and the air: a motor that idles on the title, and one that sings with the speed
+    // the motor, wind, and tire-slide hiss when drifting
     if g.state == .Menu {
         s.hold(.Engine, kit.How { loud: 0.22, pitch: 0.55 + if g.car == 0 { 0.0f32 } else { -0.12 } })
     } else {
         let load = if g.burning { 0.2f32 } else { 0.0 }
         s.hold(.Engine, kit.How { loud: 0.40 + 0.12 * fast, pitch: 0.55 + 1.05 * fast + load + 0.2 * g.surge })
         s.hold(.Wind, kit.How { loud: 0.85 * fast * fast })
+        if g.state == .Playing && g.drifting {
+            let slip = (g.drift_angle.abs() / 0.55).clamp(0.25, 1.0)
+            s.hold(.Sea, kit.How { loud: 0.42 * slip, pitch: 1.55 + 0.45 * slip })
+        }
     }
     // a key that begins a run, and the other car
     if show.just(show.began) || show.just(show.switched) { s.play(.Click, kit.How { loud: 0.8, pitch: if g.car == 0 { 1.0f32 } else { 0.8 } }) }
     if show.just(show.near) && g.near > 0 { s.play(.Near, kit.How { loud: 0.8 }) }
+    if show.just(show.drifted) && g.drifts > 0 { s.play(.Pass, kit.How { loud: 0.75, pitch: 1.15 }) }
     if show.just(show.boosted) && g.boosts > 0 { s.play(.Boost, kit.How { loud: 0.9 }) }
     if show.just(show.crashed) && g.crashes > 0 { s.play(if g.state == .Lost { kit.Like.Break } else { kit.Like.Hit }, kit.How { loud: 0.9 }) }
     if g.state == .Lost && show.since(show.ended) == 30 { s.play(.Lose, kit.How { loud: 0.7 }) }

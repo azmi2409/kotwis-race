@@ -1,9 +1,9 @@
-/// Kota Wisata: Asphalt Drift. A run down 2500 metres of a divided four-lane road, round the traffic and through the
-/// arch at the end, in a coupe or a V12 hyper. Three crashes end the run. Near misses and the chevron pads refill the
-/// nitro, and a pad also sends a shockwave through the car: a burst of speed.
+/// Kota Wisata: Asphalt Drift. A 2500 m street race along a curved four-lane boulevard with real heading steering,
+/// corner centrifugal pull, Asphalt-style power-slide drifting that charges nitro, traffic weaving, and shockwave pads.
 ///
-/// The rules are here and in traffic.blood (the road and its cars, made from the seed). show.blood keeps what only the
-/// picture needs, picture.blood shows the road, hud.blood the words. heard.blood says what is heard.
+/// The rules are here, in course.blood (the 3D curved boulevard spline & meshes), and in traffic.blood (seed-based
+/// traffic & pads). show.blood keeps camera & body poses, picture.blood draws the world, hud.blood the telemetry,
+/// heard.blood the audio.
 namespace game
 
 const LEFT: u32 = 0
@@ -35,6 +35,10 @@ const NITRO_MAX: f32 = 100.0
 const PAD_NITRO: f32 = 35.0
 /// Extra metres a second that a shockwave gives at first, and fades in a second.
 const SURGE_PUSH: f32 = 12.0
+/// Minimum speed (m/s) to initiate or sustain a power-slide drift.
+const DRIFT_MIN_SPEED: f32 = 14.0
+/// Maximum car heading angle relative to the road tangent (radians).
+const MAX_HEADING: f32 = 0.56
 
 /// The two cars. 0: Track Sports Coupe, 1: V12 Hyper Supercar.
 fn car_name(car: u32) -> str { if car == 0 { "TRACK SPORTS COUPE" } else { "V12 HYPER SUPERCAR" } }
@@ -42,9 +46,12 @@ fn car_name(car: u32) -> str { if car == 0 { "TRACK SPORTS COUPE" } else { "V12 
 fn car_model(car: u32) -> u32 { if car == 0 { 1 } else { 0 } }
 /// How much faster than the cruise of the tier it goes.
 fn scale_of(car: u32) -> f32 { if car == 0 { 1.0 } else { 1.10 } }
-/// The fastest sideways, metres a second, and how quickly it gets there.
+/// The fastest sideways, metres a second, and steering responsiveness (rad/s).
 fn lat_max_of(car: u32) -> f32 { if car == 0 { 13.5 } else { 11.5 } }
 fn lat_rate_of(car: u32) -> f32 { if car == 0 { 80.0 } else { 55.0 } }
+fn steer_rate_of(car: u32) -> f32 { if car == 0 { 1.95 } else { 1.62 } }
+/// Nitro earned per metre drifted.
+fn drift_nitro_of(car: u32) -> f32 { if car == 0 { 0.28 } else { 0.22 } }
 /// Nitro: metres a second more, and how much of the gauge one step takes.
 fn push_of(car: u32) -> f32 { if car == 0 { 11.0 } else { 17.0 } }
 fn drain_of(car: u32) -> f32 { if car == 0 { 0.55 } else { 0.85 } }
@@ -63,13 +70,25 @@ pub struct Play {
     run: u32 = 0
     car: u32 = 0
     state: kit.State = .Menu
+    course: Course
     track: Track
     /// Whether the cars of this track leave a way to the arch, worked out from the rows again.
     paths_ok: bool = true
-    /// Metres along the road, and where across it (0 in the middle, right is plus), and how fast across.
+    /// Metres along the curved boulevard, lateral offset across it (+ right), and lateral velocity.
     d: f32 = 0.0
     x: f32 = 0.0
     vx: f32 = 0.0
+    /// Velocity heading relative to the road tangent (radians, + right, - left).
+    heading: f32 = 0.0
+    /// Active Asphalt drift state: direction (+1 right / -1 left), slip angle (radians), current & total drift metres.
+    drifting: bool = false
+    drift_dir: f32 = 0.0
+    drift_angle: f32 = 0.0
+    drift_dist: f32 = 0.0
+    drift_total: f32 = 0.0
+    drift_hold: u32 = 0
+    drifts: u32 = 0
+    last_drift: f32 = 0.0
     speed: f32 = START_SPEED
     nitro: f32 = START_NITRO
     /// 1 when a shockwave has just begun, down to 0 in a second.
@@ -94,9 +113,10 @@ pub struct Play {
 }
 
 fn begins(seed: u64, detail: u32, run: u32, car: u32) -> Play {
+    let course = course_new()
     let track = track_of(seed + run.to_u64())
     let paths_ok = winnable(track.clone()) && pads_on_path(track.clone())
-    Play { seed, detail, run, car, track, paths_ok, x: lane_x(2), show: Stage.new() }
+    Play { seed, detail, run, car, course, track, paths_ok, x: lane_x(2), show: Stage.new() }
 }
 
 impl kit.Game for Play {
@@ -114,7 +134,7 @@ impl kit.Game for Play {
         a
     }
 
-    fn meshes(_level: u32) -> Vec<kit.Mesh> { [] }
+    fn meshes(_level: u32) -> Vec<kit.Mesh> { course_meshes(course_new()) }
     fn decals() -> bool { true }
     fn filters() -> bool { true }
     fn start(seed: u64, level: u32) -> Self { begins(seed, level, 0, 0) }
@@ -178,22 +198,41 @@ impl kit.Game for Play {
         n.count("pads", g.track.pads.len().to_i64())
         n.flag("traffic_paths_ok", g.paths_ok)
         n.flag("burning", g.burning)
+        n.number("heading", g.heading)
+        n.number("curvature", curvature_of(g.d))
+        n.number("drift_angle", g.drift_angle)
+        n.number("drift_dist", g.drift_dist)
+        n.number("drift_total", g.drift_total)
+        n.flag("drifting", g.drifting)
+        n.count("drifts", g.drifts.to_i64())
     }
 
-    /// Drives a simple race: takes the lane that leaves a way through all the cars ahead (worked out from the rows),
-    /// prefers the lane with a pad, skims the cars beside it now and then for a near miss, and uses the nitro when the
-    /// road ahead is empty.
+    /// Drives a full curved-circuit race: follows the safe lane through traffic & boost pads, counteracts curve
+    /// centrifugal pull, initiates drifts through sharp hairpins/chicanes to charge nitro, and fires nitro on straights.
     fn auto(g: Self) -> Option<kit.Moves> {
         // every third seed it drives the hyper, so that the plays win with both cars
         if g.state == .Menu { return .Some(kit.Moves { held: kit.holding([if g.seed % 3 == 2 && g.car == 0 { SWITCH } else { BEGIN }]) }) }
         if g.state != .Playing { return .Some(kit.Moves {}) }
         let (aim, gap) = aim_of(g)
-        // where it would stop if it let go now
-        let stop = g.x + g.vx * g.vx.abs() / (2.0 * lat_rate_of(g.car) * 1.25)
-        let err = aim - stop
+        let k_now = curvature_of(g.d)
+        let k_ahead = curvature_of(g.d + 22.0)
+        // desired heading relative to road tangent: steer toward target lane + anticipate upcoming bend
+        let lat_err = aim - g.x
+        let want_h = (lat_err * 0.09 - k_ahead * 4.5).clamp(-0.40, 0.40)
+        let h_err = want_h - g.heading
         let held: u32 = 0
-        if err > 0.12 { held |= kit.holding([RIGHT]) } else if err < -0.12 { held |= kit.holding([LEFT]) }
-        if g.nitro > 40.0 && tier_of(g.d) < 3 && gap > 55.0 { held |= kit.holding([NITRO]) }
+        if h_err > 0.035 { held |= kit.holding([RIGHT]) } else if h_err < -0.035 { held |= kit.holding([LEFT]) }
+        // drift through curves when steering into the bend (keep clear-lane steering!)
+        let sharp = k_now.abs() > 0.0072
+        let right_bend = k_now < -0.0072 && (held & kit.holding([RIGHT])) != 0 && g.x < 3.4
+        let left_bend = k_now > 0.0072 && (held & kit.holding([LEFT])) != 0 && g.x > -3.4
+        if (sharp && (right_bend || left_bend) && g.speed > 20.0) || (g.drifting && k_now.abs() > 0.0055 && ((g.drift_dir > 0.0 && g.x < 3.8) || (g.drift_dir < 0.0 && g.x > -3.8))) {
+            held |= kit.holding([BRAKE])
+        }
+        // fire nitro on straighter stretches when road ahead is clear
+        if g.nitro > 40.0 && k_now.abs() < 0.0060 && k_ahead.abs() < 0.0070 && tier_of(g.d) < 3 && gap > 55.0 && (held & kit.holding([BRAKE])) == 0 {
+            held |= kit.holding([NITRO])
+        }
         .Some(kit.Moves { held })
     }
 
@@ -235,38 +274,139 @@ fn aim_of(g: Play) -> (f32, f32) {
     (aim, rows[k].d - g.d)
 }
 
-/// One step of the road, or of the car coasting after the end.
+/// Finish an active drift and bank its distance if substantial.
+fn end_drift(mut g: Play) {
+    if !g.drifting { return }
+    if g.drift_dist >= 20.0 {
+        g.drifts += 1
+        g.last_drift = g.drift_dist
+        g.show.drifted = g.show.clock
+    }
+    g.drifting = false
+    g.drift_dir = 0.0
+    g.drift_dist = 0.0
+    g.drift_hold = 0
+}
+
+/// One step of curved-road racing physics: real heading steering, centrifugal corner pull, and Asphalt power-slide drift.
 fn drive(mut g: Play, i: kit.Input) {
     let playing = g.state == .Playing
-    let prev = g.d
     let steer = if playing { i.axis(LEFT, RIGHT) } else { 0.0 }
     let braking = playing && i.holds(BRAKE)
-    g.burning = playing && i.holds(NITRO) && g.nitro > 0.0
+    let want_nitro = playing && i.holds(NITRO) && g.nitro > 0.0
     if playing { g.ticks += 1 }
     if g.ghost > 0 { g.ghost -= 1 }
     if g.stun > 0 { g.stun -= 1 }
     g.surge = (g.surge - kit.STEP).max(0.0)
 
-    // across the road: it follows the keys smoothly, and after a knock it doesn't at once
-    let want = steer * lat_max_of(g.car) * if braking { 1.12f32 } else { 1.0 }
-    let grip = if g.stun > 0 { 0.3f32 } else if steer == 0.0 { 1.25 } else { 1.0 }
-    g.vx = approach(g.vx, want, lat_rate_of(g.car) * grip * kit.STEP)
+    let kappa = curvature_of(g.d)
+
+    // --- Drift state machine ---
+    if !playing || g.stun > 0 || g.speed < DRIFT_MIN_SPEED {
+        end_drift(mut g)
+    } else if want_nitro && g.drifting {
+        // Asphalt nitro-exit: hitting nitro mid-drift snaps straight with immediate traction boost
+        end_drift(mut g)
+    } else if !g.drifting {
+        // Initiate drift: Brake + Steer (classic Asphalt kick-out)
+        if braking && steer.abs() > 0.1 {
+            g.drifting = true
+            g.drift_dir = sign_of(steer)
+            g.drift_dist = 0.0
+            g.drift_hold = 18
+        }
+    } else {
+        // Maintain drift while holding brake or steering into the drift direction; counter-steering narrows the slide
+        let into = steer * g.drift_dir
+        if braking || into > 0.1 {
+            g.drift_hold = 16
+        } else if into < -0.5 {
+            // hard counter-steer exits faster
+            if g.drift_hold > 4 { g.drift_hold -= 4 } else { g.drift_hold = 0 }
+        } else {
+            if g.drift_hold > 0 { g.drift_hold -= 1 }
+        }
+        // if holding brake and steering hard the opposite way once straightened out, whip into an opposite drift (S-chicane!)
+        if braking && into < -0.5 && g.drift_angle.abs() < 0.08 {
+            end_drift(mut g)
+            g.drifting = true
+            g.drift_dir = sign_of(steer)
+            g.drift_dist = 0.0
+            g.drift_hold = 18
+        } else if g.drift_hold == 0 {
+            end_drift(mut g)
+        }
+    }
+
+    g.burning = want_nitro && !g.drifting
+
+    // --- Heading & centrifugal cornering physics ---
+    let rate = steer_rate_of(g.car)
+    let stun_k = if g.stun > 0 { 0.35f32 } else { 1.0 }
+    if g.drifting {
+        // Drifting grants ~1.35x cornering authority with smooth neutral hold and wide counter-steer control
+        let into = steer * g.drift_dir
+        let drift_turn = g.drift_dir * (0.18 + 0.85 * into.clamp(-0.85, 1.0)) * rate * 1.35
+        g.heading += drift_turn * stun_k * kit.STEP
+        let target_slip = g.drift_dir * (0.34 + 0.24 * into.clamp(-0.4, 1.0))
+        g.drift_angle = approach(g.drift_angle, target_slip, 2.8 * kit.STEP)
+    } else {
+        // Grip steering with smooth self-centering on straights
+        if steer != 0.0 {
+            g.heading += steer * rate * stun_k * kit.STEP
+        } else {
+            g.heading = approach(g.heading, 0.0, rate * 1.15 * stun_k * kit.STEP)
+        }
+        g.drift_angle = approach(g.drift_angle, 0.0, 3.2 * kit.STEP)
+    }
+
+    // Real corner centrifugal pull: road turning beneath the car rotates the tangent relative to the car's velocity.
+    // Right curve (kappa < 0) pulls heading negative (toward outer left wall) unless you steer/drift right!
+    let ds_est = g.speed * g.heading.cos().max(0.5) * kit.STEP
+    if playing {
+        g.heading += kappa * ds_est * 0.88
+    }
+    g.heading = g.heading.clamp(-MAX_HEADING, MAX_HEADING)
+
+    // --- Longitudinal speed, braking, drift retention & nitro ---
+    let speed_factor = if g.drifting {
+        0.87f32
+    } else if braking {
+        0.62f32
+    } else {
+        1.0f32
+    }
+    let top = cruise_of(tier_of(g.d)) * scale_of(g.car) * speed_factor
+    let goal = if playing { top + (if g.burning { push_of(g.car) } else { 0.0 }) + SURGE_PUSH * g.surge } else { 0.0 }
+    let up = 11.0 + (if g.burning { 9.0f32 } else { 0.0 }) + 40.0 * g.surge
+    let down = if g.drifting { 10.0f32 } else if braking { 28.0 } else if playing { 14.0 } else { 16.0 }
+    g.speed = approach(g.speed, goal, (if goal > g.speed { up } else { down }) * kit.STEP)
+    if g.burning { g.nitro = (g.nitro - drain_of(g.car)).max(0.0) }
+
+    // --- Integrate curved-road position (Frenet-Serret arc length) ---
+    let metric = (1.0 - g.x * kappa).clamp(0.65, 1.55)
+    let ds = (g.speed * g.heading.cos() / metric) * kit.STEP
+    g.vx = g.speed * g.heading.sin()
     g.x += g.vx * kit.STEP
+    g.d += ds
+
+    // Charge nitro while drifting!
+    if playing && g.drifting {
+        let step_m = g.speed * kit.STEP
+        g.drift_dist += step_m
+        g.drift_total += step_m
+        g.nitro = (g.nitro + step_m * drift_nitro_of(g.car)).min(NITRO_MAX)
+    }
+
+    // Barrier collision
     if g.x.abs() > EDGE_X {
         let side = sign_of(g.x)
         g.x = side * EDGE_X
+        g.heading = -side * 0.22
         g.vx = -side * 7.0
+        end_drift(mut g)
         if playing && g.ghost == 0 { crash(mut g, -side) }
     }
-
-    // along it: the cruise of the tier, and what the keys, the nitro and a shockwave add
-    let top = cruise_of(tier_of(g.d)) * scale_of(g.car) * if braking { 0.62f32 } else { 1.0 }
-    let goal = if playing { top + (if g.burning { push_of(g.car) } else { 0.0 }) + SURGE_PUSH * g.surge } else { 0.0 }
-    let up = 11.0 + (if g.burning { 9.0f32 } else { 0.0 }) + 40.0 * g.surge
-    let down = if braking { 28.0f32 } else if playing { 14.0 } else { 16.0 }
-    g.speed = approach(g.speed, goal, (if goal > g.speed { up } else { down }) * kit.STEP)
-    if g.burning { g.nitro = (g.nitro - drain_of(g.car)).max(0.0) }
-    g.d += g.speed * kit.STEP
     if !playing { return }
 
     // the pads: the one that was crossed in this step
@@ -278,7 +418,7 @@ fn drive(mut g: Play, i: kit.Input) {
             g.surge = 1.0
             g.boosts += 1
             g.show.boosted = g.show.clock
-            g.show.boost_at = kit.vec3(g.x, 0.0, -pad.d)
+            g.show.boost_at = g.course.at(pad.d).world(g.x, 0.0)
         }
         g.next_pad += 1
     }
@@ -304,23 +444,28 @@ fn drive(mut g: Play, i: kit.Input) {
             g.near += 1
             g.nitro = (g.nitro + near_of(g.car)).min(NITRO_MAX)
             g.show.near = g.show.clock
-            g.show.near_at = kit.vec3(lane_x(r.lane), 0.0, -r.d)
+            g.show.near_at = g.course.at(r.d).world(lane_x(r.lane), 0.0)
             g.show.near_side = -sign_of(off)
         }
         g.passed += 1
     }
-    if g.d >= FINISH { ends(mut g, .Won) }
+    if g.d >= FINISH {
+        end_drift(mut g)
+        ends(mut g, .Won)
+    }
 }
 
 /// Hit something: one more crash, a knock away from it, and two seconds in which nothing hits.
 fn crash(mut g: Play, away: f32) {
+    end_drift(mut g)
     g.crashes += 1
     g.ghost = GHOST
     g.stun = STUN
     g.speed = g.speed * 0.55
+    g.heading = away * 0.28
     g.vx = away * 9.0
     g.show.crashed = g.show.clock
-    g.show.crash_at = kit.vec3(g.x - away * PLAYER_HW, 0.5, -g.d)
+    g.show.crash_at = g.course.at(g.d).world(g.x - away * PLAYER_HW, 0.5)
     if g.crashes >= MAX_CRASHES { ends(mut g, .Lost) }
 }
 

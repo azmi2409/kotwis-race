@@ -94,6 +94,8 @@ fn sky(mut p: kit.Picture, g: Play) {
 /// red/white racing apex curbs) plus cat's-eye reflectors, wet puddle decals, and glowing corner chevron boards.
 fn road(mut p: kit.Picture, g: Play, cd: f32) {
     let white = kit.rgb(0xFFFFFF)
+    let ground_at = g.course.at(cd + 60.0).world(0.0, -0.14)
+    p.add(kit.Thing { shape: .Box, at: ground_at, size: kit.vec3(520.0, 0.12, 520.0), color: kit.rgb(0x465236), stuff: .Grass, rough: 0.96, casts: false })
     p.add(kit.Thing { shape: .Own(MESH_ASPHALT), at: kit.Vec3 {}, color: white, rough: 0.54, casts: false })
     p.add(kit.Thing { shape: .Own(MESH_PAVING), at: kit.Vec3 {}, color: white, stuff: .Limestone, old: true, rough: 0.85, casts: false })
     p.add(kit.Thing { shape: .Own(MESH_GRASS), at: kit.Vec3 {}, color: white, stuff: .Grass, rough: 0.92, casts: false })
@@ -115,11 +117,11 @@ fn road(mut p: kit.Picture, g: Play, cd: f32) {
     }
 
     // glowing Asphalt-style corner chevron boards on the outer edge of every curve
-    let chev_first = ((cd - SEE_BACK) / 14.0).floor()
-    for n in 0..((SEE_CARS * 0.85 + SEE_BACK) / 14.0).to_u32() {
-        let s = (chev_first + n.to_f32()) * 14.0
+    let chev_first = ((cd - SEE_BACK) / 10.0).floor()
+    for n in 0..((SEE_CARS * 0.85 + SEE_BACK) / 10.0).to_u32() {
+        let s = (chev_first + n.to_f32()) * 10.0
         let k = curvature_of(s)
-        if k.abs() < 0.0045 { continue }
+        if k.abs() < 0.010 { continue }
         let pt = g.course.at(s)
         // outer edge: left side (-7.55) for right bends (k < 0), right side (+7.55) for left bends (k > 0)
         let outer_lat = if k < 0.0 { -7.55f32 } else { 7.55f32 }

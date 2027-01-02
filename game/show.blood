@@ -115,29 +115,29 @@ fn look(mut g: Play) {
     let over = g.state == .Won || g.state == .Lost
     let end = if over { soft(0.0, 140.0, s.since(s.ended).to_f32()) } else { 0.0 }
 
-    // Chase camera swings smoothly around road curves and lags behind the drifting tail for dramatic Asphalt framing
-    let target_cam_yaw = pt.yaw - g.heading * 0.28 + g.drift_angle * 0.22
+    // Chase camera swings smoothly around road curves and sits slightly elevated so the curving road & buildings read clearly
+    let target_cam_yaw = pt.yaw - g.heading * 0.25 + g.drift_angle * 0.18
     s.cam_yaw += (target_cam_yaw - s.cam_yaw) * 0.10
-    let target_cam_x = g.x * 0.72 - g.drift_angle * 2.1
+    let target_cam_x = g.x * 0.72 - g.drift_angle * 2.0
     s.cam_x += (target_cam_x - s.cam_x) * 0.11
     s.cam_roll += ((g.heading * 0.04 + g.drift_angle * 0.06) - s.cam_roll) * 0.10
 
-    let want_lens = 56.0 + g.speed * 0.25 + 15.0 * g.surge + (if g.burning { 8.0f32 } else { 0.0 }) + (if g.drifting { 3.5f32 } else { 0.0 })
+    let want_lens = 58.0 + g.speed * 0.24 + 14.0 * g.surge + (if g.burning { 7.0f32 } else { 0.0 }) + (if g.drifting { 3.5f32 } else { 0.0 })
     s.lens += (want_lens - s.lens) * 0.12
     let dip = if g.drifting { -0.14f32 } else if g.burning { -0.06 } else { 0.0 }
 
     let cam_fwd = kit.vec3(-s.cam_yaw.sin(), 0.0, -s.cam_yaw.cos())
     let cam_right = kit.vec3(s.cam_yaw.cos(), 0.0, -s.cam_yaw.sin())
-    let back_dist = 6.45 + g.speed * 0.018 + 3.2 * end
+    let back_dist = 7.0 + g.speed * 0.018 + 3.2 * end
     let eye_base = pt.world(s.cam_x, 0.0)
         .minus(cam_fwd.times(back_dist))
         .plus(cam_right.times(4.8 * end))
-        .plus(kit.vec3(0.0, 1.92 + dip + 0.65 * end, 0.0))
+        .plus(kit.vec3(0.0, 2.65 + dip + 0.65 * end, 0.0))
 
-    // Look ahead along the curve so upcoming bends & apexes stay centered in sight
-    let ahead_pt = g.course.at(g.d + 18.0)
-    let car_at = pt.world(g.x, 0.86)
-    let aim_race = ahead_pt.world(g.x * 0.55, 0.86)
+    // Look ahead along the curve so upcoming bends & apexes sweep across the viewport
+    let ahead_pt = g.course.at(g.d + 13.0)
+    let car_at = pt.world(g.x, 0.92)
+    let aim_race = ahead_pt.world(g.x * 0.45, 0.95)
     let aim = aim_race.mix(car_at, end)
 
     let chase = kit.camera(eye_base, aim, s.lens)

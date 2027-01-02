@@ -40,26 +40,35 @@ fn bell(s: f32, a: f32, b: f32) -> f32 {
 }
 
 /// Curvature kappa(s) in rad/m: positive curves LEFT, negative curves RIGHT.
-/// Net heading stays within [-85 deg, +30 deg], so the boulevard never self-intersects while delivering
-/// dramatic sweeping bends, an S-chicane, a wide hairpin, and high-speed esses.
+/// Corner radii are 31–45 m (|kappa| = 0.022–0.032 rad/m) so every bend, hairpin, and S-chicane visibly sweeps
+/// across the viewport along with its flanking buildings, curbs, and chevron walls. Net yaw stays within
+/// [-82 deg, +31 deg], so cos(yaw) > 0 everywhere and the circuit never self-intersects.
 fn curvature_of(s: f32) -> f32 {
     let k: f32 = 0.0
-    // Corner 1: sweeping right boulevard bend (~53 deg)
-    k -= 0.0085 * bell(s, 110.0, 330.0)
-    // Corner 2: long left sweeper through Tier 2 (~68 deg)
-    k += 0.0095 * bell(s, 410.0, 660.0)
-    // Corner 3: tight S-chicane (right ~61 deg -> left ~71 deg)
-    k -= 0.0125 * bell(s, 710.0, 880.0)
-    k += 0.0130 * bell(s, 890.0, 1080.0)
-    // Corner 4: wide hairpin right (~104 deg)
-    k -= 0.0145 * bell(s, 1180.0, 1430.0)
-    // Corner 5: fast sweeping left (~75 deg)
-    k += 0.0105 * bell(s, 1490.0, 1740.0)
-    // Corner 6: double-apex right-left esses (~81 deg -> ~79 deg)
-    k -= 0.0135 * bell(s, 1800.0, 2010.0)
-    k += 0.0125 * bell(s, 2040.0, 2260.0)
-    // Corner 7: gentle final right kink into the finish straight
-    k -= 0.0060 * bell(s, 2290.0, 2390.0)
+    // Corner 1: sweeping right bend (~82 deg, R = 42 m)
+    k -= 0.024 * bell(s, 90.0, 210.0)
+    // Corner 2: long left sweeper (~104 deg, R = 38 m)
+    k += 0.026 * bell(s, 250.0, 390.0)
+    // Corner 3: tight right hairpin (~92 deg, R = 31 m)
+    k -= 0.032 * bell(s, 440.0, 540.0)
+    // Corner 4: immediate whip-left S-chicane (~95 deg, R = 33 m)
+    k += 0.030 * bell(s, 560.0, 670.0)
+    // Corner 5: right hairpin (~103 deg, R = 33 m)
+    k -= 0.030 * bell(s, 750.0, 870.0)
+    // Corner 6: sweeping left bend (~100 deg, R = 40 m)
+    k += 0.025 * bell(s, 940.0, 1080.0)
+    // Corner 7: high-speed right curve (~88 deg, R = 36 m)
+    k -= 0.028 * bell(s, 1150.0, 1260.0)
+    // Corner 8: left sweeper (~97 deg, R = 38 m)
+    k += 0.026 * bell(s, 1310.0, 1440.0)
+    // Corner 9: tight right chicane (~95 deg, R = 33 m)
+    k -= 0.030 * bell(s, 1520.0, 1630.0)
+    // Corner 10: whip-left exit (~93 deg, R = 40 m)
+    k += 0.025 * bell(s, 1660.0, 1790.0)
+    // Corner 11: final right sweeper (~89 deg, R = 38 m)
+    k -= 0.026 * bell(s, 1880.0, 2000.0)
+    // Corner 12: final left sweeper into the finish straight (~82 deg, R = 45 m)
+    k += 0.022 * bell(s, 2070.0, 2200.0)
     k
 }
 
@@ -237,8 +246,8 @@ fn course_meshes(c: Course) -> Vec<kit.Mesh> {
     grass.called("grass")
     let g_col = kit.rgb(0x3D4C32).light()
     let g_far = kit.rgb(0x2E3B25).light()
-    add_strip(mut grass, c, s0, s1, 8.0, 12.4, 95.0, -0.05, g_col, g_far)
-    add_strip(mut grass, c, s0, s1, 8.0, -105.0, -21.6, -0.05, g_far, g_col)
+    add_strip(mut grass, c, s0, s1, 4.0, 12.4, 28.0, -0.05, g_col, g_far)
+    add_strip(mut grass, c, s0, s1, 4.0, -28.0, -21.6, -0.05, g_far, g_col)
 
     // 3: Crisp solid edge lines & dashed lane dividers
     let lines = kit.Mesh.new()
@@ -268,7 +277,7 @@ fn course_meshes(c: Course) -> Vec<kit.Mesh> {
     let stripe: u32 = 0
     while cs + 3.0 <= s1 {
         let k = curvature_of(cs + 1.5).abs()
-        if k > 0.0028 {
+        if k > 0.0080 {
             let col = if (stripe & 1) == 0 { red_c } else { wht_c }
             add_kerb(mut curbs, c, cs, cs + 3.0, 3.0, -7.24, -6.82, 0.0, 0.055, col)
             add_kerb(mut curbs, c, cs, cs + 3.0, 3.0, 6.82, 7.24, 0.0, 0.055, col)

@@ -50,65 +50,33 @@ wait 1
 hold left 1
 wait 1
 hold left 1
-wait 245
-hold right 1
+wait 246
+hold right+brake 2
+hold brake 8
+hold left+brake 1
+hold right+brake 6
+hold brake 2
+hold left+brake 1
+hold brake 1
+hold left+brake 1
+hold brake 1
+hold left+brake 1
+hold brake 2
+hold left+brake 1
+hold brake 1
+hold left+brake 1
+hold brake 2
+hold left+brake 1
+hold brake 1
+hold left+brake 1
+hold brake 1
 wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 9
-wait 1
-hold right 1
+hold left 1
 wait 2
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
+hold left 1
+wait 3
+hold left 1
 wait 2
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 2
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 2
-wait 1
-hold right 1
-wait 1
 hold right 1
 wait 1
 hold right 1
@@ -136,69 +104,16 @@ wait 1
 hold right 1
 wait 1
 hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 3
+wait 73
+hold right 2
 wait 1
 hold right 1
 wait 1
 hold right 2
-wait 1
+wait 2
 hold right 1
-hold left 8
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
+hold left+nitro 7
+hold left 2
 wait 2
 hold left 1
 wait 1
@@ -219,7 +134,13 @@ wait 1
 hold left 1
 wait 1
 hold left 1
-wait 2
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
 hold left 1
 wait 1
 hold left 1
@@ -229,62 +150,7 @@ wait 1
 hold left 1
 wait 1
 hold left 1
-wait 2
-hold left 1
 wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 5
-hold left 1
-wait 7
-hold left 1
-wait 7
-hold left 1
-wait 7
-hold left 1
-wait 8
-hold left 1
-wait 2
-hold nitro 9
-hold left+nitro 1
-wait 11
-hold left 1
-wait 16
-hold left 1
-wait 74
-hold nitro 17
-wait 100
-hold left 1
-wait 11
-hold left 1
-wait 5
-hold left+nitro 3
-hold nitro 1
-hold left+nitro 1
-hold nitro 1
-hold left+nitro 1
-hold nitro 1
-hold left+nitro 1
-wait 1
-hold left 1
-wait 2
 hold left 2
 wait 1
 hold left 1
@@ -356,37 +222,6 @@ wait 1
 hold left 1
 wait 1
 hold left 1
-wait 3
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 3
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 3
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 231
-hold left+nitro 2
-hold left 7
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
 wait 1
 hold left 1
 wait 1
@@ -414,419 +249,362 @@ hold left 1
 wait 1
 hold left 1
 wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 21
-hold right 8
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 2
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 3
-hold right 1
-wait 3
-hold right 1
-wait 3
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right+nitro 1
-hold nitro 1
-hold right+nitro 1
-hold nitro 6
-wait 94
-hold right+brake 2
-hold brake 7
-hold left+brake 2
-hold brake 11
 hold left+brake 1
-hold brake 41
+hold brake 10
+hold right+brake 1
+hold brake 4
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 8
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 8
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 6
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 6
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 1
+wait 3
+hold right 1
+wait 5
+hold right 1
+wait 98
+hold nitro 10
+wait 89
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right+brake 1
+hold brake 7
+hold left+brake 1
+hold brake 1
+hold right+brake 1
+hold brake 6
+hold left+brake 1
+hold brake 3
+hold left+brake 1
+hold brake 4
+hold left+brake 1
+hold brake 4
+hold left+brake 1
+hold brake 5
+hold left+brake 1
+hold brake 7
+hold left+brake 1
+hold brake 7
 hold left+brake 1
 hold brake 8
 hold left+brake 1
 hold brake 9
-hold left+brake 1
-hold brake 8
-hold left+brake 1
-hold brake 7
-hold left+brake 1
-hold brake 7
-hold left+brake 1
-hold brake 7
-hold left+brake 1
-hold brake 5
-hold left+brake 1
-wait 6
-hold left 1
-wait 4
-hold left+nitro 9
-hold left 1
-wait 3
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 2
-wait 2
-hold left 2
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold right+nitro 6
-hold nitro 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 52
-hold right 2
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 1
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 2
-hold right 1
-wait 10
-hold right 1
-wait 10
-hold right 1
-wait 7
-hold right 1
-wait 7
-hold right 1
-wait 6
-hold right 1
-wait 6
-hold right 1
-wait 5
-hold right 1
-wait 6
-hold right 1
-wait 5
-hold right 1
-wait 6
-hold right 1
-wait 7
-hold right 1
-wait 12
-hold right 1
-wait 51
-hold left 8
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 2
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 101
-hold nitro 2
-wait 57
-hold right+brake 1
-hold brake 13
-hold left+brake 1
-hold brake 14
-hold left+brake 1
-hold brake 18
-hold right+brake 1
-hold brake 12
-hold right+brake 1
-hold brake 15
-hold right+brake 1
-hold brake 27
-hold right+brake 1
-hold brake 49
-hold left+brake 1
-hold brake 13
 hold left+brake 1
 hold brake 10
 hold left+brake 1
 hold brake 9
 hold left+brake 1
-hold brake 7
+hold brake 9
 hold left+brake 1
+hold brake 8
+hold left+brake 1
+hold brake 8
+hold left+brake 1
+hold brake 5
+hold left 1
+wait 5
+hold left 1
+wait 22
+hold nitro 8
+wait 17
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left+brake 1
+hold brake 10
+hold right+brake 1
 hold brake 4
+hold right+brake 1
+hold left+brake 7
+hold brake 4
+hold right+brake 1
+hold brake 1
+hold right+brake 1
+hold brake 1
+hold right+brake 1
+hold brake 1
+hold right+brake 1
+hold brake 2
+hold right+brake 1
+hold brake 3
+hold right+brake 1
+hold brake 3
+hold right+brake 1
+hold brake 4
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 6
+hold right+brake 1
+hold brake 8
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 5
+hold right+brake 1
+hold brake 6
+hold right+brake 1
+hold brake 1
+wait 4
+hold right 1
+wait 4
+hold right 1
+wait 15
+hold left 9
 wait 2
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 26
+hold nitro 9
+wait 29
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+hold left 1
+wait 73
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 4
 hold left 1
 wait 5
-hold left 1
-wait 144
-hold left 1
-wait 10
-hold left 1
-wait 7
-hold left 1
-wait 5
-hold left 1
-wait 5
-hold left 1
-wait 1
-hold right 8
-wait 2
-hold right 1
+hold right+nitro 7
+hold right 2
 wait 2
 hold right 1
 wait 2
@@ -841,6 +619,63 @@ wait 1
 hold right 1
 wait 1
 hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 40
+hold right+nitro 7
+hold right 1
+wait 2
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
 wait 2
 hold right 1
 wait 1
@@ -855,19 +690,35 @@ wait 1
 hold right 1
 wait 1
 hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 39
+hold right 2
 wait 2
 hold right 1
 wait 1
 hold right 1
-wait 28
-hold right 8
-wait 6
+wait 1
 hold right 1
-wait 3
+wait 1
 hold right 1
-wait 2
+wait 1
 hold right 1
-wait 2
+wait 1
 hold right 1
 wait 2
 hold right 1
@@ -875,126 +726,37 @@ wait 1
 hold right 1
 wait 2
 hold right 1
-wait 2
+wait 49
 hold right 1
-wait 2
+wait 4
 hold right 1
-wait 124
-hold right 1
-wait 13
-hold right 1
-wait 104
-hold right 1
-wait 7
-hold right 1
-wait 5
+wait 4
 hold right 1
 wait 3
 hold right 1
 wait 4
 hold right 1
-wait 2
-hold right 1
-wait 2
+wait 3
 hold right 1
 wait 3
 hold right 1
-wait 1
+wait 3
 hold right 1
-wait 2
+wait 3
 hold right 1
-wait 2
+wait 4
 hold right 1
-wait 1
+wait 4
 hold right 1
-wait 1
+wait 6
 hold right 1
-wait 2
-hold left 7
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold left 1
-wait 31
-hold right+brake 8
-hold brake 2
-wait 2
-hold left 1
-wait 1
-hold left 1
-wait 2
-hold left 1
-wait 2
-hold right 2
-wait 1
-hold right 1
-wait 1
-hold right 3
-wait 1
-hold right 2
-wait 1
-hold right 2
-wait 1
-hold right 2
-wait 1
-hold right 2
-wait 1
-hold right 2
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 131
+wait 57
 hold left 8
+wait 2
+hold left 1
 wait 1
 hold left 1
-wait 3
+wait 2
 hold left 1
 wait 1
 hold left 1
@@ -1015,70 +777,428 @@ hold left 1
 wait 1
 hold left 1
 wait 1
-hold left 2
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
 hold left 1
 wait 1
 hold left 1
 wait 1
 hold left 2
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 190
+hold nitro 1
+wait 67
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
 wait 1
 hold left+brake 1
-hold brake 19
+hold brake 8
 hold right+brake 1
-hold brake 31
-hold left+brake 1
-hold brake 15
-hold left+brake 1
-hold brake 21
-hold left+brake 1
-hold brake 33
+hold brake 5
+hold right+brake 1
+hold brake 7
 hold right+brake 1
 hold brake 9
 hold right+brake 1
+hold brake 12
+hold right+brake 1
+hold brake 14
+hold right+brake 1
+hold brake 13
+hold right+brake 1
+hold brake 10
+hold right+brake 1
+hold brake 9
+hold right+brake 1
+hold brake 7
+hold right+brake 1
 hold brake 5
+hold right 1
+wait 6
+hold right 1
+wait 132
+hold right 10
+wait 3
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 2
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 2
+wait 1
+hold right 1
+wait 1
+hold right+brake 1
+hold brake 14
+hold left+brake 1
+hold right+brake 7
+hold brake 4
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold right 1
+wait 1
+hold right 2
+wait 1
+hold right 2
+wait 1
+hold right 2
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 136
+hold left+brake 1
+hold brake 9
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 14
+hold right+brake 1
+hold brake 16
+hold right+brake 1
+hold brake 11
+hold right+brake 1
+hold brake 9
+hold right+brake 1
+hold brake 3
 wait 3
 hold right 1
 wait 6
 hold right 1
-wait 8
+wait 76
+hold left 8
+wait 2
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 12
+hold right 8
+wait 2
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 2
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 2
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 2
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 125
 hold left 8
 wait 1
 hold left 1
+wait 3
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 2
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left+brake 1
+hold brake 13
+hold right+brake 1
+hold brake 7
+hold right+brake 1
+hold brake 13
+hold right+brake 1
+hold brake 14
+hold right+brake 1
+hold brake 10
+hold right+brake 1
+hold brake 5
+wait 2
+hold right 1
+wait 5
+hold right 1
+wait 62
+hold left 8
+wait 2
+hold left 1
+wait 2
+hold left 1
 wait 2
 hold left 1
 wait 1
@@ -1089,6 +1209,14 @@ wait 1
 hold left 1
 wait 1
 hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
+wait 1
+hold left 1
 wait 2
 hold left 1
 wait 1
@@ -1105,24 +1233,11 @@ wait 1
 hold left 1
 wait 1
 hold left 1
+wait 2
+hold right 7
 wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-wait 1
-hold left 1
-hold right 8
-wait 1
+hold right 1
+wait 2
 hold right 1
 wait 2
 hold right 1
@@ -1130,6 +1245,12 @@ wait 2
 hold right 1
 wait 1
 hold right 1
+wait 1
+hold right 1
+wait 1
+hold right 1
+wait 2
+hold right 2
 wait 2
 hold right 1
 wait 1
@@ -1154,27 +1275,7 @@ wait 1
 hold right 1
 wait 1
 hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 1
-hold right 1
-wait 199
+wait 209
 expect state = won
 wait 2s
 expect state = won

@@ -138,8 +138,8 @@ fn hud(mut w: kit.Words, g: Play) {
     if g.state == .Playing {
         // TOP-CENTER: Asphalt upcoming corner indicator
         let (peak_k, peak_d) = g.course.ahead_curve(g.d)
-        if peak_k.abs() > 0.0055 {
-            let sharp = peak_k.abs() > 0.0110
+        if peak_k.abs() > 0.0120 {
+            let sharp = peak_k.abs() > 0.0270
             let pulse = 0.75 + 0.25 * (t * (if sharp { 10.0f32 } else { 6.0 })).sin()
             let col = if sharp { red.faded(pulse) } else { gold.faded(pulse) }
             let label = if peak_k < 0.0 {

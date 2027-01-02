@@ -218,19 +218,19 @@ impl kit.Game for Play {
         let k_ahead = curvature_of(g.d + 22.0)
         // desired heading relative to road tangent: steer toward target lane + anticipate upcoming bend
         let lat_err = aim - g.x
-        let want_h = (lat_err * 0.09 - k_ahead * 4.5).clamp(-0.40, 0.40)
+        let want_h = (lat_err * 0.09 - k_ahead * 2.1).clamp(-0.42, 0.42)
         let h_err = want_h - g.heading
         let held: u32 = 0
         if h_err > 0.035 { held |= kit.holding([RIGHT]) } else if h_err < -0.035 { held |= kit.holding([LEFT]) }
         // drift through curves when steering into the bend (keep clear-lane steering!)
-        let sharp = k_now.abs() > 0.0072
-        let right_bend = k_now < -0.0072 && (held & kit.holding([RIGHT])) != 0 && g.x < 3.4
-        let left_bend = k_now > 0.0072 && (held & kit.holding([LEFT])) != 0 && g.x > -3.4
-        if (sharp && (right_bend || left_bend) && g.speed > 20.0) || (g.drifting && k_now.abs() > 0.0055 && ((g.drift_dir > 0.0 && g.x < 3.8) || (g.drift_dir < 0.0 && g.x > -3.8))) {
+        let sharp = k_now.abs() > 0.015
+        let right_bend = k_now < -0.015 && (held & kit.holding([RIGHT])) != 0 && g.x < 3.4
+        let left_bend = k_now > 0.015 && (held & kit.holding([LEFT])) != 0 && g.x > -3.4
+        if (sharp && (right_bend || left_bend) && g.speed > 20.0) || (g.drifting && k_now.abs() > 0.012 && ((g.drift_dir > 0.0 && g.x < 3.8) || (g.drift_dir < 0.0 && g.x > -3.8))) {
             held |= kit.holding([BRAKE])
         }
         // fire nitro on straighter stretches when road ahead is clear
-        if g.nitro > 40.0 && k_now.abs() < 0.0060 && k_ahead.abs() < 0.0070 && tier_of(g.d) < 3 && gap > 55.0 && (held & kit.holding([BRAKE])) == 0 {
+        if g.nitro > 40.0 && k_now.abs() < 0.013 && k_ahead.abs() < 0.016 && tier_of(g.d) < 3 && gap > 55.0 && (held & kit.holding([BRAKE])) == 0 {
             held |= kit.holding([NITRO])
         }
         .Some(kit.Moves { held })
@@ -364,7 +364,7 @@ fn drive(mut g: Play, i: kit.Input) {
     // Right curve (kappa < 0) pulls heading negative (toward outer left wall) unless you steer/drift right!
     let ds_est = g.speed * g.heading.cos().max(0.5) * kit.STEP
     if playing {
-        g.heading += kappa * ds_est * 0.88
+        g.heading += kappa * ds_est * 0.34
     }
     g.heading = g.heading.clamp(-MAX_HEADING, MAX_HEADING)
 

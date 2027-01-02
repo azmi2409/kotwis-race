@@ -370,24 +370,24 @@ test "the automatic driver wins, with either car" {
 
 test "the curved course bends both right and left off the straight axis" {
     let c = course_new()
-    assert curvature_of(220.0) < -0.008
-    assert curvature_of(535.0) > 0.008
-    assert curvature_of(1305.0) < -0.013
+    assert curvature_of(150.0) < -0.020
+    assert curvature_of(320.0) > 0.020
+    assert curvature_of(490.0) < -0.028
     let end = c.at(FINISH)
-    assert end.x.abs() > 50.0
-    let (k, dist) = c.ahead_curve(120.0)
-    assert k < -0.006 && dist > 0.0
+    assert end.x.abs() > 100.0
+    let (k, dist) = c.ahead_curve(80.0)
+    assert k < -0.018 && dist > 0.0
 }
 
 test "curves pull the car outward if you do not steer" {
-    let r = placed([], [], 200.0, 0.0)
+    let r = placed([], [], 135.0, 0.0)
     r.game.speed = 27.0
     for _ in 0..25u32 { r.step(kit.Moves {}) }
     assert r.game.heading < -0.05
 }
 
 test "brake plus steer initiates a drift, builds slip angle, charges nitro, and banks on exit" {
-    let r = placed([], [], 180.0, -3.5)
+    let r = placed([], [], 125.0, -3.5)
     r.game.speed = 27.0
     r.game.nitro = 20.0
     for _ in 0..14u32 { r.step(kit.Moves { held: kit.holding([BRAKE, RIGHT]) }) }

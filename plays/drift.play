@@ -2,13 +2,13 @@
 seed 1
 level medium
 hold begin 1
-# Set up on the outer-left racing line before Corner 1 (sweeping right curve)
-wait 360
+# Set up on the outer-left racing line before Corner 1 (sweeping right curve, s = 90..210m)
+wait 230
 hold left 25
-wait 15
-expect curvature < -0.005
+wait 40
+expect curvature < -0.015
 # Kick out into a right-hand Asphalt drift with Brake + Right, hold apex, then counter-steer cleanly
-hold brake+right 12
+hold brake+right 14
 hold brake 26
 hold brake+left 18
 expect drifting = true
